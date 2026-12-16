@@ -21,6 +21,7 @@ export interface Env {
   GEMINI_API_KEY?: string;
   ADMIN_CHAT_ID?: string;
   HEALTHCHECK_URL?: string;
+  WORKER_URL?: string;
 
   // Plain vars from wrangler.toml [vars].
   DRY_RUN?: string;

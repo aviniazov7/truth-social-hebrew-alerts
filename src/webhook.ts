@@ -30,6 +30,17 @@ export async function webhookPath(secret: string): Promise<string> {
   return `/telegram/${(await sha256Hex(`telegram-webhook-path:${secret}`)).slice(0, 32)}`;
 }
 
+/**
+ * The secret Telegram sends with every update: TELEGRAM_WEBHOOK_SECRET when
+ * it is set (>= 32 chars), otherwise one derived from the bot token. Anyone
+ * who knows the token controls the bot anyway, so the derived secret adds no
+ * risk, and the webhook works without a separate secret to set up.
+ */
+export async function webhookSecret(cfg: { webhookSecret: string; botToken: string }): Promise<string> {
+  if (cfg.webhookSecret.length >= MIN_SECRET_LENGTH) return cfg.webhookSecret;
+  return cfg.botToken ? sha256Hex(`telegram-webhook-secret:${cfg.botToken}`) : "";
+}
+
 /** Constant-time string comparison (no early exit on the first difference). */
 export function timingSafeEqual(a: string, b: string): boolean {
   const x = new TextEncoder().encode(a);
@@ -47,16 +58,15 @@ export async function handleWebhook(
   opts: { fetch?: Fetcher; waitUntil?: (promise: Promise<unknown>) => void } = {},
 ): Promise<Response> {
   const cfg = loadConfig(env);
-  if (cfg.webhookSecret.length < MIN_SECRET_LENGTH || !cfg.botToken) {
-    console.error(
-      "Webhook disabled: TELEGRAM_WEBHOOK_SECRET (>= 32 chars) and TELEGRAM_BOT_TOKEN must be set",
-    );
+  if (!cfg.botToken) {
+    console.error("Webhook disabled: TELEGRAM_BOT_TOKEN is not set");
     return notFound();
   }
+  const secret = await webhookSecret(cfg);
   const url = new URL(request.url);
-  if (url.pathname !== (await webhookPath(cfg.webhookSecret))) return notFound();
+  if (url.pathname !== (await webhookPath(secret))) return notFound();
   const header = request.headers.get("X-Telegram-Bot-Api-Secret-Token") ?? "";
-  if (request.method !== "POST" || !timingSafeEqual(header, cfg.webhookSecret)) {
+  if (request.method !== "POST" || !timingSafeEqual(header, secret)) {
     console.warn("Webhook request rejected: bad method or secret header");
     return notFound();
   }

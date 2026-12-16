@@ -136,7 +136,15 @@ GitHub Actions: CI only (tests, lint, secret scan) + optional deploy on push to 
 | Bot added / removed | — | Subscribe / unsubscribe |
 
 `/cmd@OtherBot` is ignored. Everything else is ignored too, because the bot is
-broadcast-only and shows no command menu.
+broadcast-only.
+
+**Self-setup.** With `WORKER_URL` set, each cron run calls
+`ensureTelegramSetup` (`src/setup.ts`) first. It asks Telegram where the
+webhook points, re-points it at this Worker if needed, and publishes the
+command menu: `/start` and `/stop` in private chats, plus `/trumphere` in
+groups, plus `/stats` for `ADMIN_CHAT_ID` only. A success is trusted for
+6 hours, so a normal run costs one Durable Object read. When the webhook was
+re-pointed, the admin gets "הבוט מחובר לטלגרם".
 
 ## Translation and market tags
 

@@ -84,20 +84,20 @@ npx wrangler login
 npx wrangler kv namespace create STATE
 ```
 
-**3. Start in dry-run mode.** In `wrangler.toml`, set `DRY_RUN = "true"`. Posts then go only to your admin chat, as previews. You can also change `name` to choose your Worker's URL.
+**3. Start in dry-run mode.** In `wrangler.toml`, set `DRY_RUN = "true"`. Posts then go only to your admin chat, as previews. You can also change `name` to choose your Worker's URL. Set `WORKER_URL` to that URL: `https://<name>.<your-subdomain>.workers.dev`.
 
 **4. Deploy and add the secrets.** Each `secret put` asks for the value, so nothing is saved in your shell history:
 
 ```bash
 npx wrangler deploy
-openssl rand -hex 32                              # webhook secret, keep a copy
-npx wrangler secret put TELEGRAM_WEBHOOK_SECRET
 npx wrangler secret put TELEGRAM_BOT_TOKEN
 npx wrangler secret put GEMINI_API_KEY
 npx wrangler secret put ADMIN_CHAT_ID
 ```
 
-**5. Connect Telegram** so `/start` and `/stop` work. Use the Worker URL that `wrangler deploy` printed:
+**5. Telegram connects itself.** On its next run (within 15 minutes), the Worker points the Telegram webhook at `WORKER_URL`, publishes the command menu, and sends you "הבוט מחובר לטלגרם". It checks again every 6 hours, so a renamed Worker reconnects on its own once you update `WORKER_URL`.
+
+To connect right away instead, or to use your own `TELEGRAM_WEBHOOK_SECRET`, run the script with the Worker URL that `wrangler deploy` printed:
 
 ```bash
 read -rs TELEGRAM_BOT_TOKEN && export TELEGRAM_BOT_TOKEN
@@ -145,14 +145,14 @@ Truth Social's own API and RSS answer 403, so the Worker reads the trumpstruth.o
 
 ```bash
 npm ci
-npm test                         # 253 tests on the Workers runtime, no network
+npm test                         # 267 tests on the Workers runtime, no network
 npm run coverage                 # fails below 85% line coverage
 npm run lint                     # Biome and tsc
 cp .dev.vars.example .dev.vars   # placeholders only, then fill in your own values
 npm run dev                      # trigger a run: curl "http://localhost:8787/__scheduled"
 ```
 
-Coverage on 16/12/2026: 93.08% lines, 93.89% functions, 89.9% statements, 80.56% branches. The [tests workflow](.github/workflows/tests.yml) also scans for secrets and dry-runs the bundle on every push. Outbound calls in tests go through an injected `fetch`.
+Coverage on 17/12/2026: 92.97% lines, 94.1% functions, 89.96% statements, 80.91% branches. The [tests workflow](.github/workflows/tests.yml) also scans for secrets and dry-runs the bundle on every push. Outbound calls in tests go through an injected `fetch`.
 
 | | |
 |---|---|

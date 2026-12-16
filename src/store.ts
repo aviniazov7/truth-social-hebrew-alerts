@@ -362,4 +362,8 @@ export class Store {
   async put(key: string, value: string): Promise<void> {
     await this.write(key, () => this.kv.put(key, value));
   }
+
+  async putWithTtl(key: string, value: string, seconds: number): Promise<void> {
+    await this.write(key, () => this.kv.put(key, value, { expirationTtl: Math.max(MIN_TTL_S, seconds) }));
+  }
 }
