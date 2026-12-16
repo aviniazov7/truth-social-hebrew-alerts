@@ -40,7 +40,7 @@ export interface Post {
 export const TRUMPSTRUTH_RSS = "https://www.trumpstruth.org/feed";
 export const CNN_ARCHIVE_JSON = "https://ix.cnn.io/data/truth-social/truth_archive.json";
 export const TRUTH_SOCIAL_PROFILE = "https://truthsocial.com/@realDonaldTrump";
-const USER_AGENT = "Mozilla/5.0 (compatible; trump-telegram-bot/2.0)";
+const USER_AGENT = "Mozilla/5.0 (compatible; truth-social-hebrew-alerts/2.0)";
 
 /**
  * The archive is ~20 MB of JSON, newest first. Parsing all of it would blow

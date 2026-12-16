@@ -4,7 +4,7 @@
 #   npx wrangler secret put TELEGRAM_BOT_TOKEN        (and the others, see README)
 # Locally they come from .dev.vars, which is gitignored.
 
-name = "trump-telegram-bot"
+name = "truth-social-hebrew-alerts"
 main = "src/index.ts"
 compatibility_date = "2026-09-25"
 workers_dev = true

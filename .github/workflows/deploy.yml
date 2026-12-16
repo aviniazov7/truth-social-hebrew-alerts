@@ -68,7 +68,7 @@ jobs:
     # Required reviewers on this environment = manual approval before deploy.
     environment:
       name: production
-      url: https://dash.cloudflare.com/?to=/:account/workers/services/view/trump-telegram-bot
+      url: https://dash.cloudflare.com/?to=/:account/workers/services/view/truth-social-hebrew-alerts
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

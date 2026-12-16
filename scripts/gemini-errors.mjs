@@ -24,7 +24,7 @@ const loadDevVars = () => {
 const only = process.argv[2];
 const devVars = loadDevVars();
 const secret = process.env.TELEGRAM_WEBHOOK_SECRET || devVars.TELEGRAM_WEBHOOK_SECRET || "";
-const botUrl = (process.env.TRUMP_BOT_URL || "https://trump-telegram-bot.aviniazov7.workers.dev").replace(
+const botUrl = (process.env.TRUMP_BOT_URL || "https://truth-social-hebrew-alerts.aviniazov7.workers.dev").replace(
   /\/+$/,
   "",
 );
