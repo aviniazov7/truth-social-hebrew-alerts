@@ -18,7 +18,7 @@ Secrets are set with `npx wrangler secret put NAME`:
 | `TELEGRAM_BOT_TOKEN` | yes | From @BotFather |
 | `TELEGRAM_WEBHOOK_SECRET` | yes | 32+ chars of `A-Za-z0-9_-` (`openssl rand -hex 32`) |
 | `GEMINI_API_KEY` | recommended | Primary translator + tags |
-| `ADMIN_CHAT_ID` | recommended | Where alerts and dry-run previews go |
+| `ADMIN_CHAT_ID` | recommended | Where alerts and dry-run previews go, and the only chat that may use `/stats` |
 | `HEALTHCHECK_URL` | optional | Dead-man's switch ping |
 
 Each `wrangler secret put` prompts for the value. Nothing lands in shell

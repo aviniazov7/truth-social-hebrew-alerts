@@ -1084,6 +1084,7 @@ describe("KV write failures", () => {
       stateList: (p, now) => real.stateList(p, now),
       stateImported: (f) => real.stateImported(f),
       stateImport: (f, e) => real.stateImport(f, e),
+      stats: (now, ttls) => real.stats(now, ttls),
     };
     const { tg, ctx } = setup({ feed: ["2", "1"] });
     await expect(runCron(ctx, new Store(env.STATE, lock))).rejects.toThrow(/coordinator unavailable/);

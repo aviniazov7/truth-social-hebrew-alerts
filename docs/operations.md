@@ -132,6 +132,7 @@ GitHub Actions: CI only (tests, lint, secret scan) + optional deploy on push to 
 | `/start` | Subscribe + welcome | Subscribe the group + welcome |
 | `/trumphere` | Same as `/start` | Inside a forum topic: send broadcasts **to that topic** |
 | `/stop` | Unsubscribe | Unsubscribe the group (group admins only) |
+| `/stats` | Admin only (`ADMIN_CHAT_ID`): subscriber counts, activity and system health | Ignored |
 | Bot added / removed | — | Subscribe / unsubscribe |
 
 `/cmd@OtherBot` is ignored. Everything else is ignored too, because the bot is
@@ -286,7 +287,7 @@ integration), which the Worker pings after every successful run. Logs are in
 | Key | Holds |
 |---|---|
 | `meta` | `lastSeen`, `sentAhead`, posts in progress, heartbeat, source-failure count, menu fingerprint |
-| `sub:<chatId>` | One key per subscriber; forum topic in metadata |
+| `sub:<chatId>` | One key per subscriber; metadata holds the forum topic and `since` (first join time, kept on a repeated `/start`; missing for subscribers from before `/stats`) |
 | `sent:<postId>` | Send log `{chatId: status}`: `sending` (reserved) / `ok` / `uncertain` / `gone` / `failed`; 30-day TTL |
 | `analysis:<postId>` | Cached translation + tags (and which model); 7-day TTL |
 | `gemini-error:<postId>` | Every failed Gemini attempt for that post (time, reason per model), first failure, when it gave up; 7-day TTL |

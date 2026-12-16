@@ -36,6 +36,8 @@ Donald Trump's Truth Social posts, translated into Hebrew and tagged by likely m
 
 The bot also works in groups and channels: add it, then send `/start`. To stop, send `/stop` or remove the bot.
 
+If you run your own copy, send `/stats` to the bot in a private chat from the `ADMIN_CHAT_ID` account. It replies with subscriber counts (private chats, groups, channels), joins and leaves over 24 hours, 7 days and 30 days, posts and deliveries, impact and translation breakdowns, and system health. Anyone else who sends `/stats` gets no reply.
+
 Each message starts with an impact line and Hebrew topic tags (tariffs, the Fed, oil and energy, geopolitics, crypto, China, stocks), followed by the original text, the Hebrew translation, and a link to the post. High-impact posts are sent first.
 
 <table>
@@ -135,14 +137,14 @@ Truth Social's own API and RSS answer 403, so the Worker reads the trumpstruth.o
 
 ```bash
 npm ci
-npm test                         # 245 tests on the Workers runtime, no network
+npm test                         # 253 tests on the Workers runtime, no network
 npm run coverage                 # fails below 85% line coverage
 npm run lint                     # Biome and tsc
 cp .dev.vars.example .dev.vars   # placeholders only, then fill in your own values
 npm run dev                      # trigger a run: curl "http://localhost:8787/__scheduled"
 ```
 
-Coverage on 16/12/2026: 92.85% lines, 93.65% functions, 89.83% statements, 80.43% branches. The [tests workflow](.github/workflows/tests.yml) also scans for secrets and dry-runs the bundle on every push. Outbound calls in tests go through an injected `fetch`.
+Coverage on 16/12/2026: 93.08% lines, 93.89% functions, 89.9% statements, 80.56% branches. The [tests workflow](.github/workflows/tests.yml) also scans for secrets and dry-runs the bundle on every push. Outbound calls in tests go through an injected `fetch`.
 
 | | |
 |---|---|

@@ -35,7 +35,7 @@
  * Every write goes through write(): any failure becomes a KvWriteError, which
  * stops the run's sends immediately (see broadcast.ts).
  */
-import { RUN_LOCK_NAME, type RunLock } from "./coordinator";
+import { type ActivityStats, RUN_LOCK_NAME, type RunLock, TOMBSTONE_TTL_MS } from "./coordinator";
 import { DoKV } from "./do-kv";
 import type { Env } from "./env";
 import type { Cursor } from "./posts";
@@ -226,15 +226,28 @@ export class Store {
     return value === null ? null : { chatId, threadId: metadata?.thread ?? null };
   }
 
-  async putSubscriber(chatId: string, threadId: string | null): Promise<void> {
-    // Thread in metadata, so listSubscribers needs no per-key reads.
-    await this.write("subscriber", () =>
-      this.kv.put(`sub:${chatId}`, "1", { metadata: { thread: threadId } }),
-    );
+  async putSubscriber(chatId: string, threadId: string | null, now: number = Date.now()): Promise<void> {
+    // Thread in metadata, so listSubscribers needs no per-key reads. `since`
+    // (first subscribe, for the admin stats) is kept on a repeated /start.
+    // A subscriber from before `since` existed stays without one, so it is
+    // never counted as new.
+    const { value, metadata } = await this.kv.getWithMetadata<{ since?: number }>(`sub:${chatId}`);
+    const since = value === null ? now : metadata?.since;
+    const meta = typeof since === "number" ? { thread: threadId, since } : { thread: threadId };
+    await this.write("subscriber", () => this.kv.put(`sub:${chatId}`, "1", { metadata: meta }));
   }
 
   async deleteSubscriber(chatId: string): Promise<void> {
     await this.write("subscriber delete", () => this.kv.delete(`sub:${chatId}`));
+  }
+
+  /** Activity for the admin /stats command (one call to the Durable Object). */
+  stats(now: number): Promise<ActivityStats> {
+    return this.lock.stats(now, {
+      sentMs: SENT_TTL_S * 1000,
+      analysisMs: ANALYSIS_TTL_S * 1000,
+      tombstoneMs: TOMBSTONE_TTL_MS,
+    });
   }
 
   async getSendLog(postId: string): Promise<SendLog> {

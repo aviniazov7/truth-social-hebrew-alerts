@@ -10,7 +10,7 @@
  *     from KV once (keys + metadata, no per-key reads), then lists the DO.
  * Nothing here writes to KV, so a run makes 0 KV writes.
  */
-import type { RunLock, StateEntry } from "./coordinator";
+import { type RunLock, type StateEntry, TOMBSTONE_TTL_MS } from "./coordinator";
 
 type GetType = "text" | "json" | { type?: "text" | "json"; cacheTtl?: number } | undefined;
 
@@ -61,7 +61,7 @@ export class DoKV {
     // Tombstone so the legacy KV copy is not resurrected. Kept 31 days,
     // longer than any legacy TTL (30 days); legacy `sub:` keys have no TTL
     // but are only read via the one-time import, which skips tombstoned keys.
-    await this.lock.statePut(key, { value: null, expiresAt: this.now() + 31 * 24 * 3600 * 1000 });
+    await this.lock.statePut(key, { value: null, expiresAt: this.now() + TOMBSTONE_TTL_MS });
   }
 
   async list(opts: { prefix?: string; cursor?: string } = {}): Promise<{

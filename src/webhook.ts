@@ -14,6 +14,7 @@ import { loadConfig } from "./config";
 import type { Env } from "./env";
 import { scrub, toHex } from "./log";
 import { type Ctx, type Fetcher, makeCtx } from "./runtime";
+import { formatStats } from "./stats";
 import { openStore, type Store } from "./store";
 import { sendMessage, telegramCall } from "./telegram";
 
@@ -182,8 +183,9 @@ async function isGroupAdmin(ctx: Ctx, chatId: string, userId: number | undefined
 /**
  * /start and /trumphere subscribe (in a forum topic, /trumphere pins
  * broadcasts to that topic), /stop unsubscribes — in groups only when a
- * group admin sends it. Adding/removing the bot to/from a chat subscribes or
- * unsubscribes it. Everything else is ignored: the bot is broadcast-only.
+ * group admin sends it. /stats answers ADMIN_CHAT_ID only, in a private
+ * chat. Adding/removing the bot to/from a chat subscribes or unsubscribes it.
+ * Everything else is ignored: the bot is broadcast-only.
  */
 export async function handleUpdate(ctx: Ctx, store: Store, update: Update): Promise<void> {
   const member = update.my_chat_member;
@@ -214,9 +216,24 @@ export async function handleUpdate(ctx: Ctx, store: Store, update: Update): Prom
   const chatId = String(message.chat.id);
   const chatType = message.chat.type;
   const [command = "", mention] = (text.split(/\s+/)[0] ?? "").slice(1).toLowerCase().split("@");
-  if (!["start", "trumphere", "stop"].includes(command)) return;
+  if (!["start", "trumphere", "stop", "stats"].includes(command)) return;
   // "/start@OtherBot" in a group is meant for another bot.
   if (mention && mention !== (await botUsername(ctx, store))) return;
+
+  if (command === "stats") {
+    // Admin only, in a private chat. Anyone else gets no answer: the bot
+    // doesn't reveal that the command exists.
+    if (chatType !== "private" || !ctx.cfg.adminChatId || chatId !== ctx.cfg.adminChatId) return;
+    const now = ctx.now();
+    const [subs, activity, meta] = await Promise.all([
+      store.listSubscribers(),
+      store.stats(now),
+      store.getMeta(),
+    ]);
+    ctx.log.info("Stats sent to the admin");
+    await sendMessage(ctx, chatId, formatStats(subs, activity, meta, ctx.cfg, now));
+    return;
+  }
 
   // Only a real forum topic pins broadcasts; a reply thread is not one.
   const threadId =
