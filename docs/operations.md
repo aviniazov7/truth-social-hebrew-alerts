@@ -280,7 +280,7 @@ A Worker that doesn't run at all can't send alerts. For that case, and for
 detection faster than 35 minutes, set `HEALTHCHECK_URL` to a
 [healthchecks.io](https://healthchecks.io) check (period 5 min, grace 10 min, Telegram
 integration), which the Worker pings after every successful run. Logs are in
-*Cloudflare dashboard → Workers → trump-telegram-bot → Logs*, or run
+*Cloudflare dashboard → Workers → truth-social-hebrew-alerts → Logs*, or run
 `npx wrangler tail`.
 
 ## State in KV
@@ -378,7 +378,7 @@ npx wrangler login                               # opens the browser
 npx wrangler kv namespace create STATE
 
 # 2. First deploy (DRY_RUN = "true" in wrangler.toml: subscribers get nothing).
-#    Prints the Worker URL: https://trump-telegram-bot.<your-subdomain>.workers.dev
+#    Prints the Worker URL: https://truth-social-hebrew-alerts.<your-subdomain>.workers.dev
 npx wrangler deploy
 
 # 3. Secrets — each command prompts for the value; nothing lands in shell history.
@@ -408,7 +408,7 @@ across. `trump-check.yml` has since been deleted, so step 1 is not something
 to run again. Rollback is [below](#rollback): previews only, no second bot.
 
 ```bash
-REPO=aviniazov7/trump-telegram-bot
+REPO=aviniazov7/truth-social-hebrew-alerts
 
 # 1. Stop the legacy bot, so the two bots never both send. Wait until no run is in progress.
 gh workflow disable trump-check.yml -R "$REPO"
@@ -427,7 +427,7 @@ npx wrangler deploy
 # 4. Point Telegram at the Worker. The secrets are read from the environment, never typed as arguments.
 read -rs TELEGRAM_BOT_TOKEN && export TELEGRAM_BOT_TOKEN            # paste, Enter
 read -rs TELEGRAM_WEBHOOK_SECRET && export TELEGRAM_WEBHOOK_SECRET  # same value as the Worker secret
-export WORKER_URL=https://trump-telegram-bot.<your-subdomain>.workers.dev
+export WORKER_URL=https://truth-social-hebrew-alerts.<your-subdomain>.workers.dev
 npm run webhook:set
 ```
 

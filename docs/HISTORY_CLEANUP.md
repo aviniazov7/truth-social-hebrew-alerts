@@ -10,7 +10,7 @@ The live bot is the Cloudflare Worker cron; pausing it means deploying with
 
 ## Audit: what is exposed right now (2026-10-10)
 
-A read-only mirror clone of `github.com/aviniazov7/trump-telegram-bot`
+A read-only mirror clone of `github.com/aviniazov7/truth-social-hebrew-alerts`
 (every branch, tag and `refs/pull/*`) gave the following results:
 
 | Where | State files in history | Chat IDs |
@@ -47,7 +47,7 @@ Run this before anything else, because the situation may have changed since
 
 ```bash
 cd "$(mktemp -d)"
-git clone --mirror https://github.com/aviniazov7/trump-telegram-bot.git audit.git
+git clone --mirror https://github.com/aviniazov7/truth-social-hebrew-alerts.git audit.git
 cd audit.git
 
 # 1a. Which refs carry data/ history? Expected: only refs/pull/1..4/head
@@ -78,7 +78,7 @@ Deleting the logs keeps the run records (status, timing) and removes only the
 output.
 
 ```bash
-REPO=aviniazov7/trump-telegram-bot
+REPO=aviniazov7/truth-social-hebrew-alerts
 
 # List the runs first: expect 4, all created before 2026-09-28T19:18:48Z
 gh run list -R "$REPO" --limit 1000 --json databaseId,createdAt,workflowName \
@@ -99,7 +99,7 @@ To remove the runs completely instead, use
 
 Open <https://support.github.com/request> → *Remove sensitive data*. Paste:
 
-> Repository: aviniazov7/trump-telegram-bot (public).
+> Repository: aviniazov7/truth-social-hebrew-alerts (public).
 > Earlier commits in this repository contained `data/subscribers.txt` with
 > users' Telegram chat IDs. The branches have been rewritten and no longer
 > reference those commits. Please:
@@ -155,7 +155,7 @@ Run them in a new, empty directory, not in your working clone.
 
 ```bash
 # 5.1 Fresh mirror clone (filter-repo refuses a non-fresh clone)
-git clone --mirror https://github.com/aviniazov7/trump-telegram-bot.git cleanup.git
+git clone --mirror https://github.com/aviniazov7/truth-social-hebrew-alerts.git cleanup.git
 cd cleanup.git
 
 # 5.2 Private offline backup of the ORIGINAL history. It contains the chat

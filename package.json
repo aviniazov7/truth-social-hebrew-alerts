@@ -1,5 +1,5 @@
 {
-  "name": "trump-telegram-bot",
+  "name": "truth-social-hebrew-alerts",
   "private": true,
   "type": "module",
   "description": "Trump's Truth Social posts, translated to Hebrew and tagged for market impact, broadcast on Telegram. Runs as a Cloudflare Worker.",
