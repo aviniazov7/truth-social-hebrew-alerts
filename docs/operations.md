@@ -143,8 +143,13 @@ broadcast-only and shows no command menu.
 One Gemini call per post (`GEMINI_API_KEY`, model `gemini-3.8-flash`)
 returns the Hebrew translation, the **topics** (`tariffs`, `fed_rates`,
 `oil` (incl. energy), `geopolitics` (war, ceasefire, sanctions), `crypto`,
-`china`, `stocks`, `other`) and the **impact** (`high`/`medium`/`low`) as
-schema-checked JSON. The prompt asks for natural, fluent Israeli Hebrew:
+`china`, `stocks`, `other`), the **impact** (`high`/`medium`/`low`), and for
+🟠/🔴 posts the **assets** that may react (`XAUUSD`, `BTC`, `DXY`, `WTI`,
+`SPX`) and a one-sentence Hebrew **market note**, as schema-checked JSON.
+A note that is not Hebrew or is longer than 220 characters is dropped; the
+post is still sent. When Gemini named no assets (or another provider
+translated), the usual markets for the topics are shown instead
+(`postAssets` in `src/tagging.ts`), and there is no note. The prompt asks for natural, fluent Israeli Hebrew:
 no word-for-word calques, Hebrew only, and proper names transliterated
 into Hebrew. The English spelling may follow in parentheses. Names and
 numbers stay accurate.

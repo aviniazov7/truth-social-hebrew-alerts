@@ -1,6 +1,6 @@
 /** Telegram message layout (HTML parse mode). */
 import type { Post } from "./sources";
-import { IMPACT_MARKERS, MARKET_CATEGORIES } from "./tagging";
+import { IMPACT_MARKERS, MARKET_CATEGORIES, postAssets } from "./tagging";
 import { htmlEscape, isMeaningfulText } from "./text";
 
 const ISRAEL_TIME = new Intl.DateTimeFormat("en-GB", {
@@ -115,6 +115,20 @@ export interface MessageParts {
   translated: boolean;
   categories?: string[] | null;
   impact?: string | null;
+  assets?: string[] | null;
+  marketNote?: string | null;
+}
+
+/**
+ * Lines under the tag line for a 🟠/🔴 post: the markets it may move, and
+ * Gemini's one-sentence note on why. Empty for anything else.
+ */
+export function buildMarketLines(parts: MessageParts): string {
+  const assets = postAssets(parts.categories, parts.impact, parts.assets);
+  const lines: string[] = [];
+  if (assets.length) lines.push(`💹 ${assets.map((a) => `#${a}`).join(" ")}`);
+  if (parts.marketNote && assets.length) lines.push(`💡 <i>${htmlEscape(parts.marketNote)}</i>`);
+  return lines.map((l) => `${l}\n`).join("");
 }
 
 /**
@@ -141,5 +155,5 @@ export function buildMessage(post: Post, parts: MessageParts): string {
     ? `🇮🇱 <b>תרגום לעברית:</b>\n${htmlEscape(parts.hebrew)}\n`
     : "⚠️ התרגום לעברית אינו זמין כרגע.\n";
   const tagLine = buildTagLine(parts.categories, parts.impact);
-  return `${tagLine ? `${tagLine}\n` : ""}${header}${original}\n\n━━━━━━━━━━━━━━━\n\n${hebrewBlock}${link}`;
+  return `${tagLine ? `${tagLine}\n` : ""}${buildMarketLines(parts)}${header}${original}\n\n━━━━━━━━━━━━━━━\n\n${hebrewBlock}${link}`;
 }

@@ -38,7 +38,15 @@ The bot also works in groups and channels: add it, then send `/start`. To stop, 
 
 If you run your own copy, send `/stats` to the bot in a private chat from the `ADMIN_CHAT_ID` account. It replies with subscriber counts (private chats, groups, channels), joins and leaves over 24 hours, 7 days and 30 days, posts and deliveries, impact and translation breakdowns, and system health. Anyone else who sends `/stats` gets no reply.
 
-Each message starts with an impact line and Hebrew topic tags (tariffs, the Fed, oil and energy, geopolitics, crypto, China, stocks), followed by the original text, the Hebrew translation, and a link to the post. High-impact posts are sent first.
+Each message starts with an impact line and Hebrew topic tags (tariffs, the Fed, oil and energy, geopolitics, crypto, China, stocks). A 🟠 or 🔴 post also gets the markets it may move (`#XAUUSD` gold, `#BTC`, `#DXY` the dollar, `#WTI` oil, `#SPX` US stocks) and one Hebrew sentence on why. Then come the original text, the Hebrew translation, and a link to the post. High-impact posts are sent first.
+
+```
+🔴 השפעה גבוהה על השווקים · #מכסים #סין
+💹 #SPX #DXY
+💡 מכסים חדשים על סין עלולים להכביד על המניות ולחזק את הדולר
+```
+
+The market line is information, not trading advice.
 
 <table>
   <tr>

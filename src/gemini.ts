@@ -75,6 +75,16 @@ Market classification (judge the English original):
            personal attacks, greetings.
   A post about war, a ceasefire, energy, oil, sanctions, tariffs, interest
   rates, or the Fed is NEVER low: it is at least medium.
+- "assets": when impact is high or medium, the markets most likely to react
+  in the coming hours, from: XAUUSD (gold), BTC (bitcoin and crypto), DXY
+  (the US dollar), WTI (oil), SPX (US stocks). List only the ones the post
+  plausibly moves, most affected first. Empty when impact is low.
+- "market_note": when impact is high or medium, one short Hebrew sentence
+  (at most 25 words) that says which markets could react and why, for
+  example: "מכסים חדשים על סין עלולים להכביד על המניות ולחזק את הדולר".
+  Use cautious wording (עלול, עשוי, ייתכן). No trading advice, no price
+  targets, no certainty, no opinion about Trump. The same Hebrew script
+  rules as the translation apply. An empty string when impact is low.
 
 Return JSON only, matching the response schema.
 `;
@@ -111,6 +121,8 @@ export const CATEGORY_KEYS = [
   "other",
 ] as const;
 export const IMPACT_LEVELS = ["high", "medium", "low"] as const;
+/** Markets a post can be tagged with, in display order. */
+export const ASSET_KEYS = ["XAUUSD", "BTC", "DXY", "WTI", "SPX"] as const;
 
 export const GEMINI_RESPONSE_SCHEMA = {
   type: "OBJECT",
@@ -118,9 +130,11 @@ export const GEMINI_RESPONSE_SCHEMA = {
     hebrew: { type: "STRING", description: "The full Hebrew translation" },
     categories: { type: "ARRAY", items: { type: "STRING", enum: [...CATEGORY_KEYS] } },
     impact: { type: "STRING", enum: [...IMPACT_LEVELS] },
+    assets: { type: "ARRAY", items: { type: "STRING", enum: [...ASSET_KEYS] } },
+    market_note: { type: "STRING", description: "One short Hebrew sentence, or empty" },
   },
-  required: ["hebrew", "categories", "impact"],
-  propertyOrdering: ["hebrew", "categories", "impact"],
+  required: ["hebrew", "categories", "impact", "assets", "market_note"],
+  propertyOrdering: ["hebrew", "categories", "impact", "assets", "market_note"],
 };
 
 export const GEMINI_MAX_TOKENS = 8192;
