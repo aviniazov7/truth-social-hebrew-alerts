@@ -30,6 +30,10 @@ tag = "v1"
 new_sqlite_classes = ["Coordinator"]
 
 [vars]
+# This Worker's public URL. With it, the bot points the Telegram webhook here
+# and publishes the command menu by itself (src/setup.ts), so /start works
+# with no manual setWebhook. Change it if you rename the Worker.
+WORKER_URL = "https://truth-social-hebrew-alerts.aviniazov7.workers.dev"
 # Live since the cutover on 2026-10-12: posts go to every subscriber.
 # "true" = shadow mode (previews to ADMIN_CHAT_ID only) — see README → Rollback.
 DRY_RUN = "false"

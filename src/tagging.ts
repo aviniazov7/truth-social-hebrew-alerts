@@ -1,5 +1,6 @@
 /** Market-impact tagging, and the per-post analysis that combines it with translation. */
 import {
+  ASSET_KEYS,
   CATEGORY_KEYS,
   GEMINI_MAX_CHARS,
   GEMINI_STRICT_SYSTEM_PROMPT,
@@ -34,6 +35,67 @@ export const IMPACT_MARKERS: Record<string, string> = {
 };
 
 export type Impact = (typeof IMPACT_LEVELS)[number];
+
+/**
+ * Markets a topic usually moves. Used when Gemini named no assets (it failed,
+ * or another provider translated): a 🟠/🔴 post still gets asset tags.
+ */
+const CATEGORY_ASSETS: Record<string, string[]> = {
+  tariffs: ["SPX", "DXY"],
+  fed_rates: ["XAUUSD", "DXY", "SPX"],
+  oil: ["WTI"],
+  geopolitics: ["XAUUSD", "WTI"],
+  crypto: ["BTC"],
+  china: ["SPX"],
+  stocks: ["SPX"],
+};
+
+/**
+ * Asset tags for a post: Gemini's choice when it made one, otherwise the
+ * usual markets for its topics. None for a low-impact or untagged post.
+ */
+export function postAssets(
+  categories: string[] | null | undefined,
+  impact: string | null | undefined,
+  geminiAssets?: string[] | null,
+): string[] {
+  if (impact !== "high" && impact !== "medium") return [];
+  // Gemini lists the most affected market first; keep that order.
+  if (geminiAssets?.length) return parseAssets({ assets: geminiAssets });
+  const found = new Set((categories ?? []).flatMap((c) => CATEGORY_ASSETS[c] ?? []));
+  return ASSET_KEYS.filter((a) => found.has(a));
+}
+
+/** Gemini's asset list, validated: known keys only, no duplicates, its order kept. */
+export function parseAssets(data: unknown): string[] {
+  const raw = data && typeof data === "object" ? (data as Record<string, unknown>).assets : undefined;
+  if (!Array.isArray(raw)) return [];
+  const known = new Set<string>(ASSET_KEYS);
+  const out: string[] = [];
+  for (const item of raw) {
+    const key = typeof item === "string" ? item.trim().toUpperCase() : "";
+    if (known.has(key) && !out.includes(key)) out.push(key);
+  }
+  return out;
+}
+
+/** Longest market note that is shown; a longer answer is dropped, not cut. */
+export const MARKET_NOTE_MAX_CHARS = 220;
+
+/**
+ * Gemini's one-line market note, or "" when it is missing, too long, not
+ * Hebrew, or the post is not 🟠/🔴. A bad note is dropped: the translation
+ * is still sent.
+ */
+export function parseMarketNote(data: unknown, impact: Impact | null): string {
+  if (impact !== "high" && impact !== "medium") return "";
+  const raw = data && typeof data === "object" ? (data as Record<string, unknown>).market_note : undefined;
+  if (typeof raw !== "string") return "";
+  const note = raw.replace(/\s+/g, " ").trim();
+  if (!note || note.length > MARKET_NOTE_MAX_CHARS) return "";
+  if (hasArabicScript(note) || !/[\u05d0-\u05ea]/.test(note)) return "";
+  return note;
+}
 
 const CATEGORY_ALIASES: Record<string, string> = {
   tariff: "tariffs",
@@ -129,6 +191,10 @@ export interface PostAnalysis {
   translated: boolean;
   categories: string[];
   impact: Impact | null;
+  /** Markets Gemini says may react (see postAssets for the fallback). */
+  assets?: string[];
+  /** One Hebrew sentence from Gemini on what the post may mean for markets. */
+  marketNote?: string;
   /** "gemini" or "workers-ai" (with `model`), "none" when nothing needed translating, "" when it failed. */
   provider: string;
   model?: string;
@@ -228,11 +294,15 @@ export async function analyzePost(
     ctx.log.info(
       `Translated and tagged post via gemini (${model}): ${categories.join(",")}, impact=${impact}`,
     );
+    const assets = parseAssets(data);
+    const marketNote = parseMarketNote(data, impact);
     return {
       hebrew,
       translated: true,
       categories,
       impact,
+      ...(assets.length ? { assets } : {}),
+      ...(marketNote ? { marketNote } : {}),
       provider: "gemini",
       model,
       ...(errors.length ? { geminiError: errors.join(" | ") } : {}),

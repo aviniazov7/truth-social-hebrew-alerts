@@ -14,6 +14,7 @@ import { loadConfig } from "./config";
 import type { Env } from "./env";
 import { scrub, toHex } from "./log";
 import { type Ctx, type Fetcher, makeCtx } from "./runtime";
+import { formatStats } from "./stats";
 import { openStore, type Store } from "./store";
 import { sendMessage, telegramCall } from "./telegram";
 
@@ -27,6 +28,17 @@ export async function sha256Hex(text: string): Promise<string> {
 
 export async function webhookPath(secret: string): Promise<string> {
   return `/telegram/${(await sha256Hex(`telegram-webhook-path:${secret}`)).slice(0, 32)}`;
+}
+
+/**
+ * The secret Telegram sends with every update: TELEGRAM_WEBHOOK_SECRET when
+ * it is set (>= 32 chars), otherwise one derived from the bot token. Anyone
+ * who knows the token controls the bot anyway, so the derived secret adds no
+ * risk, and the webhook works without a separate secret to set up.
+ */
+export async function webhookSecret(cfg: { webhookSecret: string; botToken: string }): Promise<string> {
+  if (cfg.webhookSecret.length >= MIN_SECRET_LENGTH) return cfg.webhookSecret;
+  return cfg.botToken ? sha256Hex(`telegram-webhook-secret:${cfg.botToken}`) : "";
 }
 
 /** Constant-time string comparison (no early exit on the first difference). */
@@ -46,16 +58,15 @@ export async function handleWebhook(
   opts: { fetch?: Fetcher; waitUntil?: (promise: Promise<unknown>) => void } = {},
 ): Promise<Response> {
   const cfg = loadConfig(env);
-  if (cfg.webhookSecret.length < MIN_SECRET_LENGTH || !cfg.botToken) {
-    console.error(
-      "Webhook disabled: TELEGRAM_WEBHOOK_SECRET (>= 32 chars) and TELEGRAM_BOT_TOKEN must be set",
-    );
+  if (!cfg.botToken) {
+    console.error("Webhook disabled: TELEGRAM_BOT_TOKEN is not set");
     return notFound();
   }
+  const secret = await webhookSecret(cfg);
   const url = new URL(request.url);
-  if (url.pathname !== (await webhookPath(cfg.webhookSecret))) return notFound();
+  if (url.pathname !== (await webhookPath(secret))) return notFound();
   const header = request.headers.get("X-Telegram-Bot-Api-Secret-Token") ?? "";
-  if (request.method !== "POST" || !timingSafeEqual(header, cfg.webhookSecret)) {
+  if (request.method !== "POST" || !timingSafeEqual(header, secret)) {
     console.warn("Webhook request rejected: bad method or secret header");
     return notFound();
   }
@@ -182,8 +193,9 @@ async function isGroupAdmin(ctx: Ctx, chatId: string, userId: number | undefined
 /**
  * /start and /trumphere subscribe (in a forum topic, /trumphere pins
  * broadcasts to that topic), /stop unsubscribes — in groups only when a
- * group admin sends it. Adding/removing the bot to/from a chat subscribes or
- * unsubscribes it. Everything else is ignored: the bot is broadcast-only.
+ * group admin sends it. /stats answers ADMIN_CHAT_ID only, in a private
+ * chat. Adding/removing the bot to/from a chat subscribes or unsubscribes it.
+ * Everything else is ignored: the bot is broadcast-only.
  */
 export async function handleUpdate(ctx: Ctx, store: Store, update: Update): Promise<void> {
   const member = update.my_chat_member;
@@ -214,9 +226,24 @@ export async function handleUpdate(ctx: Ctx, store: Store, update: Update): Prom
   const chatId = String(message.chat.id);
   const chatType = message.chat.type;
   const [command = "", mention] = (text.split(/\s+/)[0] ?? "").slice(1).toLowerCase().split("@");
-  if (!["start", "trumphere", "stop"].includes(command)) return;
+  if (!["start", "trumphere", "stop", "stats"].includes(command)) return;
   // "/start@OtherBot" in a group is meant for another bot.
   if (mention && mention !== (await botUsername(ctx, store))) return;
+
+  if (command === "stats") {
+    // Admin only, in a private chat. Anyone else gets no answer: the bot
+    // doesn't reveal that the command exists.
+    if (chatType !== "private" || !ctx.cfg.adminChatId || chatId !== ctx.cfg.adminChatId) return;
+    const now = ctx.now();
+    const [subs, activity, meta] = await Promise.all([
+      store.listSubscribers(),
+      store.stats(now),
+      store.getMeta(),
+    ]);
+    ctx.log.info("Stats sent to the admin");
+    await sendMessage(ctx, chatId, formatStats(subs, activity, meta, ctx.cfg, now));
+    return;
+  }
 
   // Only a real forum topic pins broadcasts; a reply thread is not one.
   const threadId =

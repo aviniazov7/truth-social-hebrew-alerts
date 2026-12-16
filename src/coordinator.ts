@@ -54,6 +54,7 @@ export interface RunLock {
   stateList(prefix: string, now: number): Promise<{ name: string; metadata: unknown }[]>;
   stateImported(flag: string): Promise<boolean>;
   stateImport(flag: string, entries: { name: string; entry: StateEntry }[]): Promise<void>;
+  stats(now: number, ttls: StatsTtls): Promise<ActivityStats>;
 }
 
 /**
@@ -70,6 +71,68 @@ export interface StateEntry {
 }
 
 const stateKey = (key: string) => `kv:${key}`;
+
+/** How long a deleted key's tombstone is kept (longer than any legacy KV TTL). */
+export const TOMBSTONE_TTL_MS = 31 * 24 * 60 * 60 * 1000;
+
+/** Counts in the last 24 hours, 7 days and 30 days. */
+export interface Windowed {
+  d1: number;
+  d7: number;
+  d30: number;
+}
+
+/** TTLs the stats need to turn an expiry back into a write time. */
+export interface StatsTtls {
+  sentMs: number;
+  analysisMs: number;
+  tombstoneMs: number;
+}
+
+/**
+ * Activity for the admin /stats command, computed inside the object in one
+ * call so the webhook stays within its subrequest budget. Times are
+ * recovered from each entry's expiry minus its TTL.
+ */
+export interface ActivityStats {
+  /** New subscribers (only those that carry `since` in their metadata). */
+  joined: Windowed;
+  /** Subscriber keys deleted: /stop, bot removed, or a blocked chat. */
+  left: Windowed;
+  /** Posts whose send log was written. */
+  posts: Windowed;
+  /** Delivery outcomes over the last 30 days, by status. */
+  deliveries: Record<string, number>;
+  /** Posts analyzed in the last 7 days, by impact ("none" when untagged). */
+  impact: Record<string, number>;
+  /** Posts analyzed in the last 7 days, by translator. */
+  providers: Record<string, number>;
+  /** Gemini models whose free daily quota is used up right now. */
+  quotaExhausted: string[];
+  /** Last successful run (ms), 0 if none. */
+  heartbeat: number;
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+function bump(w: Windowed, at: number, now: number): void {
+  const age = now - at;
+  if (age < 0 || age > 30 * DAY_MS) return;
+  w.d30 += 1;
+  if (age <= 7 * DAY_MS) w.d7 += 1;
+  if (age <= DAY_MS) w.d1 += 1;
+}
+
+const windowed = (): Windowed => ({ d1: 0, d7: 0, d30: 0 });
+
+function parse<T>(value: string | null): T | null {
+  if (value === null) return null;
+  try {
+    return JSON.parse(value) as T;
+  } catch {
+    return null;
+  }
+}
 
 const sentKey = (postId: string) => `sent:${postId}`;
 
@@ -190,6 +253,55 @@ export class Coordinator extends DurableObject<Env> implements RunLock {
       }
       await txn.put(`imported:${flag}`, true);
     });
+  }
+
+  async stats(now: number, ttls: StatsTtls): Promise<ActivityStats> {
+    const out: ActivityStats = {
+      joined: windowed(),
+      left: windowed(),
+      posts: windowed(),
+      deliveries: {},
+      impact: {},
+      providers: {},
+      quotaExhausted: [],
+      heartbeat: await this.heartbeat(),
+    };
+    const live = (e: StateEntry) => e.expiresAt === undefined || e.expiresAt > now;
+
+    for (const [, e] of await this.ctx.storage.list<StateEntry>({ prefix: stateKey("sub:") })) {
+      if (e.value === null) {
+        if (e.expiresAt !== undefined && live(e)) bump(out.left, e.expiresAt - ttls.tombstoneMs, now);
+        continue;
+      }
+      const since = (e.metadata as { since?: unknown } | undefined)?.since;
+      if (typeof since === "number") bump(out.joined, since, now);
+    }
+
+    for (const [, e] of await this.ctx.storage.list<StateEntry>({ prefix: stateKey("sent:") })) {
+      if (e.expiresAt === undefined || !live(e)) continue;
+      const at = e.expiresAt - ttls.sentMs;
+      bump(out.posts, at, now);
+      if (now - at > 30 * DAY_MS) continue;
+      for (const status of Object.values(parse<Record<string, string>>(e.value) ?? {})) {
+        out.deliveries[status] = (out.deliveries[status] ?? 0) + 1;
+      }
+    }
+
+    for (const [, e] of await this.ctx.storage.list<StateEntry>({ prefix: stateKey("analysis:") })) {
+      if (e.expiresAt === undefined || !live(e)) continue;
+      if (now - (e.expiresAt - ttls.analysisMs) > 7 * DAY_MS) continue;
+      const a = parse<{ impact?: string | null; provider?: string }>(e.value);
+      if (!a) continue;
+      const impact = a.impact || "none";
+      const provider = a.provider || "failed";
+      out.impact[impact] = (out.impact[impact] ?? 0) + 1;
+      out.providers[provider] = (out.providers[provider] ?? 0) + 1;
+    }
+
+    for (const [k, e] of await this.ctx.storage.list<StateEntry>({ prefix: stateKey("gemini-quota:") })) {
+      if (e.value !== null && live(e)) out.quotaExhausted.push(k.slice(stateKey("gemini-quota:").length));
+    }
+    return out;
   }
 
   /** Test helper. Wipes the lease, claims and heartbeat. */

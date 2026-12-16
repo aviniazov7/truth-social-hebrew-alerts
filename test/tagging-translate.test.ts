@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 import type { WorkersAiChatInput } from "../src/runtime";
-import { analyzePost, keywordCategories, parseMarketTags } from "../src/tagging";
+import {
+  analyzePost,
+  keywordCategories,
+  MARKET_NOTE_MAX_CHARS,
+  parseMarketNote,
+  parseMarketTags,
+  postAssets,
+} from "../src/tagging";
 import {
   hasArabicScript,
   isArabicCodePoint,
@@ -118,6 +125,42 @@ describe("analyzePost", () => {
     expect(ctx.calls.map(modelOf)).toEqual([PRIMARY]);
   });
 
+  it("keeps Gemini's asset tags and market note on a market-moving post", async () => {
+    const ctx = testCtx({
+      [GEMINI]: () =>
+        json(
+          geminiAnswer({
+            hebrew: HEBREW,
+            categories: ["tariffs", "china"],
+            impact: "high",
+            assets: ["SPX", "dxy", "SPX", "EURUSD"],
+            market_note: "מכסים חדשים על סין עלולים להכביד על המניות\nולחזק את הדולר",
+          }),
+        ),
+    });
+    const result = await analyzePost(ctx, ENGLISH);
+    expect(result.assets).toEqual(["SPX", "DXY"]);
+    expect(result.marketNote).toBe("מכסים חדשים על סין עלולים להכביד על המניות ולחזק את הדולר");
+  });
+
+  it("drops a market note that is not Hebrew, too long, or on a low-impact post", () => {
+    expect(parseMarketNote({ market_note: "Stocks may fall" }, "high")).toBe("");
+    expect(parseMarketNote({ market_note: "א".repeat(MARKET_NOTE_MAX_CHARS + 1) }, "high")).toBe("");
+    expect(parseMarketNote({ market_note: "המניות עלולות לרדת" }, "low")).toBe("");
+    expect(parseMarketNote({ market_note: "המניות عل לרדת" }, "medium")).toBe("");
+    expect(parseMarketNote({}, "high")).toBe("");
+    expect(parseMarketNote({ market_note: " המניות עלולות לרדת " }, "medium")).toBe("המניות עלולות לרדת");
+  });
+
+  it("falls back to the usual markets for the topics when Gemini named none", () => {
+    expect(postAssets(["fed_rates", "oil"], "medium")).toEqual(["XAUUSD", "DXY", "WTI", "SPX"]);
+    expect(postAssets(["crypto"], "high", [])).toEqual(["BTC"]);
+    expect(postAssets(["crypto"], "high", ["BTC", "SPX"])).toEqual(["BTC", "SPX"]);
+    expect(postAssets(["tariffs"], "low", ["SPX"])).toEqual([]);
+    expect(postAssets(["other"], "high")).toEqual([]);
+    expect(postAssets(undefined, null)).toEqual([]);
+  });
+
   it("sends a well-formed request: key in a header, thinking level on full (non-lite) models only", async () => {
     const ctx = testCtx({ [GEMINI]: byModel(fail503, good) }, { geminiThinkingLevel: "low" });
     await analyzePost(ctx, ENGLISH);
@@ -140,6 +183,8 @@ describe("analyzePost", () => {
       "hebrew",
       "categories",
       "impact",
+      "assets",
+      "market_note",
     ]);
     const fallbackBody = JSON.parse(fallback?.body ?? "{}");
     expect(fallbackBody.generationConfig.thinkingConfig).toBeUndefined();

@@ -16,10 +16,11 @@ Secrets are set with `npx wrangler secret put NAME`:
 | Secret | Required | Meaning |
 |---|---|---|
 | `TELEGRAM_BOT_TOKEN` | yes | From @BotFather |
-| `TELEGRAM_WEBHOOK_SECRET` | yes | 32+ chars of `A-Za-z0-9_-` (`openssl rand -hex 32`) |
+| `TELEGRAM_WEBHOOK_SECRET` | optional | 32+ chars of `A-Za-z0-9_-` (`openssl rand -hex 32`). Without it, a secret derived from the bot token is used |
 | `GEMINI_API_KEY` | recommended | Primary translator + tags |
-| `ADMIN_CHAT_ID` | recommended | Where alerts and dry-run previews go |
+| `ADMIN_CHAT_ID` | recommended | Where alerts and dry-run previews go, and the only chat that may use `/stats` |
 | `HEALTHCHECK_URL` | optional | Dead-man's switch ping |
+| `WORKER_URL` | recommended (var in `wrangler.toml`) | The Worker's https:// URL. With it, the bot connects its webhook and command menu by itself (`src/setup.ts`) |
 
 Each `wrangler secret put` prompts for the value. Nothing lands in shell
 history. Without a webhook secret of 32 or more characters, the webhook is

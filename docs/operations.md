@@ -132,18 +132,32 @@ GitHub Actions: CI only (tests, lint, secret scan) + optional deploy on push to 
 | `/start` | Subscribe + welcome | Subscribe the group + welcome |
 | `/trumphere` | Same as `/start` | Inside a forum topic: send broadcasts **to that topic** |
 | `/stop` | Unsubscribe | Unsubscribe the group (group admins only) |
+| `/stats` | Admin only (`ADMIN_CHAT_ID`): subscriber counts, activity and system health | Ignored |
 | Bot added / removed | — | Subscribe / unsubscribe |
 
 `/cmd@OtherBot` is ignored. Everything else is ignored too, because the bot is
-broadcast-only and shows no command menu.
+broadcast-only.
+
+**Self-setup.** With `WORKER_URL` set, each cron run calls
+`ensureTelegramSetup` (`src/setup.ts`) first. It asks Telegram where the
+webhook points, re-points it at this Worker if needed, and publishes the
+command menu: `/start` and `/stop` in private chats, plus `/trumphere` in
+groups, plus `/stats` for `ADMIN_CHAT_ID` only. A success is trusted for
+6 hours, so a normal run costs one Durable Object read. When the webhook was
+re-pointed, the admin gets "הבוט מחובר לטלגרם".
 
 ## Translation and market tags
 
 One Gemini call per post (`GEMINI_API_KEY`, model `gemini-3.8-flash`)
 returns the Hebrew translation, the **topics** (`tariffs`, `fed_rates`,
 `oil` (incl. energy), `geopolitics` (war, ceasefire, sanctions), `crypto`,
-`china`, `stocks`, `other`) and the **impact** (`high`/`medium`/`low`) as
-schema-checked JSON. The prompt asks for natural, fluent Israeli Hebrew:
+`china`, `stocks`, `other`), the **impact** (`high`/`medium`/`low`), and for
+🟠/🔴 posts the **assets** that may react (`XAUUSD`, `BTC`, `DXY`, `WTI`,
+`SPX`) and a one-sentence Hebrew **market note**, as schema-checked JSON.
+A note that is not Hebrew or is longer than 220 characters is dropped; the
+post is still sent. When Gemini named no assets (or another provider
+translated), the usual markets for the topics are shown instead
+(`postAssets` in `src/tagging.ts`), and there is no note. The prompt asks for natural, fluent Israeli Hebrew:
 no word-for-word calques, Hebrew only, and proper names transliterated
 into Hebrew. The English spelling may follow in parentheses. Names and
 numbers stay accurate.
@@ -286,7 +300,7 @@ integration), which the Worker pings after every successful run. Logs are in
 | Key | Holds |
 |---|---|
 | `meta` | `lastSeen`, `sentAhead`, posts in progress, heartbeat, source-failure count, menu fingerprint |
-| `sub:<chatId>` | One key per subscriber; forum topic in metadata |
+| `sub:<chatId>` | One key per subscriber; metadata holds the forum topic and `since` (first join time, kept on a repeated `/start`; missing for subscribers from before `/stats`) |
 | `sent:<postId>` | Send log `{chatId: status}`: `sending` (reserved) / `ok` / `uncertain` / `gone` / `failed`; 30-day TTL |
 | `analysis:<postId>` | Cached translation + tags (and which model); 7-day TTL |
 | `gemini-error:<postId>` | Every failed Gemini attempt for that post (time, reason per model), first failure, when it gave up; 7-day TTL |

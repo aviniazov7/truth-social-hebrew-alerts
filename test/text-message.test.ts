@@ -89,6 +89,39 @@ describe("buildMessage", () => {
     expect(msg.split("\n")[0]).toBe("🔴 <b>השפעה גבוהה על השווקים</b> · #סין #מכסים");
   });
 
+  it("adds asset tags and the market note under the tag line", () => {
+    const msg = buildMessage(POST, {
+      hebrew: "x",
+      translated: true,
+      categories: ["tariffs"],
+      impact: "high",
+      assets: ["SPX", "DXY"],
+      marketNote: "המניות <עלולות> לרדת",
+    });
+    const lines = msg.split("\n");
+    expect(lines[1]).toBe("💹 #SPX #DXY");
+    expect(lines[2]).toBe("💡 <i>המניות &lt;עלולות&gt; לרדת</i>");
+    expect(lines[3]).toBe("🇺🇸 <b>טראמפ — פוסט חדש</b>");
+  });
+
+  it("derives asset tags from the topics for an analysis without them", () => {
+    const msg = buildMessage(POST, { hebrew: "x", translated: true, categories: ["oil"], impact: "medium" });
+    expect(msg.split("\n")[1]).toBe("💹 #WTI");
+  });
+
+  it("adds no market lines to a low-impact post", () => {
+    const msg = buildMessage(POST, {
+      hebrew: "x",
+      translated: true,
+      categories: ["other"],
+      impact: "low",
+      assets: ["SPX"],
+      marketNote: "הערה",
+    });
+    expect(msg).not.toContain("💹");
+    expect(msg).not.toContain("💡");
+  });
+
   it("omits the link when there is no URL", () => {
     expect(buildMessage({ ...POST, url: "" }, { hebrew: "x", translated: true })).not.toContain("<a ");
   });

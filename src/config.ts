@@ -14,6 +14,8 @@ export interface Config {
   geminiApiKey: string;
   adminChatId: string;
   healthcheckUrl: string;
+  /** The Worker's public https:// URL; when set, the bot connects its own webhook (see setup.ts). */
+  workerUrl: string;
   dryRun: boolean;
   geminiModel: string;
   geminiThinkingLevel: string;
@@ -55,6 +57,7 @@ export function loadConfig(env: Env): Config {
     geminiApiKey: str(env.GEMINI_API_KEY),
     adminChatId: str(env.ADMIN_CHAT_ID),
     healthcheckUrl: str(env.HEALTHCHECK_URL),
+    workerUrl: str(env.WORKER_URL).replace(/\/+$/, ""),
     // Anything but an explicit "false" keeps shadow mode on: failing safe
     // means previewing to the admin, never double-sending to subscribers.
     dryRun: str(env.DRY_RUN).toLowerCase() !== "false",
