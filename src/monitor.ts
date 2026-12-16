@@ -4,9 +4,9 @@ import { KvWriteError, type Meta, type Store } from "./store";
 import { sendMessage } from "./telegram";
 
 /**
- * How often `meta.lastSuccess` may be written. The cron is every 5 minutes;
- * bumping the timestamp every run made `persist()` rewrite `meta` ~288
- * times a day and burned most of the free-tier 1,000 KV writes. The Durable
+ * How often `meta.lastSuccess` may be written. Bumping the timestamp on
+ * every run made `persist()` rewrite `meta` ~288 times a day (at the old
+ * 5-minute cron) and burned most of the free-tier 1,000 KV writes. The Durable
  * Object heartbeat is still updated on every success, and `checkHeartbeat`
  * uses whichever copy is newer, so a threshold under this interval (the
  * default is 35 minutes) still measures a real gap.

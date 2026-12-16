@@ -1,7 +1,7 @@
 # Configuration
 
 Secrets, plain vars, and the optional GitHub deploy. How the Worker behaves
-with these values is in [operations.md](operations.md). The portfolio
+with these values is in [operations.md](operations.md). The project
 overview is the [README](../README.md).
 
 Nothing in this file is a secret. Namespace ids and model names are not
@@ -50,7 +50,7 @@ nothing until the dry run looks right. See [Setup](operations.md#setup) and
 | `ALERT_REPEAT_MINUTES` | `60` | Mute window per alert kind |
 | `MAX_SCAN_POSTS` | `100` | How far back a run looks for `lastSeen` |
 | `MAX_SUBREQUESTS` | `45` | Per run. Free plan: 50. Raise on Workers Paid |
-| `RUN_TIME_BUDGET_SECONDS` | `90` | Stop starting new work after this (runs are 5 min apart) |
+| `RUN_TIME_BUDGET_SECONDS` | `90` | Stop starting new work after this (runs are 15 min apart) |
 
 `GEMINI_RETRY_MINUTES` still defaults to 15. The retry rule is narrower than
 "any failure": a model that already returned an English echo for that post
@@ -74,7 +74,7 @@ completion is capped, so a fallback stays inside the 10,000 neurons/day
 included on the Workers Free plan. Paid-only models are not used. `""`
 disables the fallback.
 
-The cron is `*/5 * * * *`. The KV namespace binding is `STATE`. The Durable
+The cron is `*/15 * * * *`. The KV namespace binding is `STATE`. The Durable
 Object binding is `COORDINATOR` (class `Coordinator`, SQLite-backed,
 migration tag `v1`).
 
@@ -91,8 +91,8 @@ With the token, every push to `main` that touches the Worker goes through
 1. **check** (no approval): runs the tests and refuses a placeholder KV id.
 2. **deploy** waits in the **`production` environment** until a required
    reviewer clicks **Review deployments → Approve and deploy** on the run.
-   That environment is set up with `aviniazov7` as required reviewer and
-   accepts only the `main` branch (*Settings → Environments → production*).
+   Set the environment up with the repository owner as required reviewer, and
+   allow only the `main` branch (*Settings → Environments → production*).
    Nothing reaches Cloudflare without that click.
 
 The deploy workflow runs on pushes to `main` that touch `src/**`,

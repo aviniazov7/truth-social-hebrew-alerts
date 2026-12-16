@@ -1,0 +1,35 @@
+name: Bug report
+description: Something is not working as expected
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Never include a bot token, API key, webhook secret or chat ID. For security problems, see SECURITY.md.
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where did it happen?
+      options:
+        - The public bot (t.me/TrumpHebrewBot)
+        - My own self-hosted copy
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: Include the link to the original post if it is about a specific message or translation.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs (self-hosted only)
+      description: Relevant lines from `npx wrangler tail`, with any secrets removed.
+      render: text

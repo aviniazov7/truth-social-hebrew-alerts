@@ -14,22 +14,20 @@ percentage.
 
 Fetches Donald Trump's Truth Social posts, translates them to Hebrew, tags
 each one by its likely market impact, and broadcasts them to every Telegram
-subscriber. It runs as a **Cloudflare Worker**: a Cron Trigger every 5 minutes
+subscriber. It runs as a **Cloudflare Worker**: a Cron Trigger every 15 minutes
 handles posts, and a webhook handles bot commands. The public bot is
 [t.me/TrumpHebrewBot](https://t.me/TrumpHebrewBot).
 
-> **Status: live on the Worker since 2026-10-12 22:39 (Israel time).** The
-> 8 subscribers and the cursor were imported from `BOT_STATE`, `DRY_RUN` is
-> `"false"`. The old GitHub Actions bot (`trump-check.yml`, `legacy/`) was
-> removed on 2026-10-13. **The Telegram webhook is not set yet**, so `/start`,
-> `/stop` and `/trumphere` aren't handled until it is (see [Cutover](#cutover), step 4).
+> **Status:** the public bot has run on this Worker since 12/10/2026, with
+> `DRY_RUN = "false"`. It replaced an older GitHub Actions bot, removed on
+> 13/10/2026.
 
 ## Why Cloudflare beats the Actions cron here
 
 | | GitHub Actions cron | Cloudflare Cron Trigger |
 |---|---|---|
-| Scheduling | Best effort: `*/10` runs arrived **2.5–8 h** apart (Oct 11: 4 scheduled runs in 19 h, gaps up to 6 h 56 m, every one successful — GitHub simply didn't start the others) | Every 5 minutes, reliably |
-| Latency to subscribers | Hours | ≤ 5 minutes |
+| Scheduling | Best effort: `*/10` runs arrived **2.5–8 h** apart (Oct 11: 4 scheduled runs in 19 h, gaps up to 6 h 56 m, every one successful — GitHub simply didn't start the others) | Every 15 minutes, reliably |
+| Latency to subscribers | Hours | ≤ 15 minutes |
 | `/start` handling | Polled on the next run (hours) | Webhook: instant |
 | State | One JSON variable through the REST API, 48 KB cap, needs a PAT | Workers KV, no PAT |
 | Cost | Free | Free plan (limits below); $5/month Workers Paid for headroom |
@@ -41,7 +39,7 @@ it.
 
 ```
                     ┌──────────────────────── Cloudflare Worker ────────────────────────┐
- Cron "*/5 * * * *" ▶│ scheduled() → runCron                                              │
+ Cron "*/15 * * * *"▶│ scheduled() → runCron                                              │
                     │   1. lease ← Durable Object; heartbeat check → ⏰ if really stale │
                     │   2. posts ← trumpstruth RSS (cache-bypassed) ∪ CNN newest ~30    │
                     │   3. new posts after lastSeen      │ 10 failed runs → 📡 alert      │
@@ -260,7 +258,7 @@ is why no ⚠️ alert arrived for that day's failures.
 |---|---|
 | 🛑 KV write failed | A KV write failed; all sends stopped (see [When to move to Workers Paid or D1](#when-to-move-to-workers-paid-or-d1)) |
 | ⏰ No successful run | The previous successful run ended more than `STALE_ALERT_MINUTES` (35) ago |
-| 📡 Source down | No post source could be reached for `SOURCE_FAILURE_ALERT_RUNS` (10) runs in a row (≈ 50 min at `*/5`) |
+| 📡 Source down | No post source could be reached for `SOURCE_FAILURE_ALERT_RUNS` (10) runs in a row (≈ 150 min at `*/15`) |
 | ⚠️ Translation failed | Gemini and Workers AI both failed, so a post went out in English. Includes the last reason. An echo does not wait out `GEMINI_RETRY_MINUTES`; a 429 or a 5xx does |
 | ⛽ Gemini quota | Every Gemini model's free daily quota is used up and Workers AI is not configured; posts go out in English until the reset (once per 12 h) |
 | ⚠️ Possible missed posts | `lastSeen` wasn't in the scanned window |
@@ -278,7 +276,7 @@ repeat an alert once.
 
 A Worker that doesn't run at all can't send alerts. For that case, and for
 detection faster than 35 minutes, set `HEALTHCHECK_URL` to a
-[healthchecks.io](https://healthchecks.io) check (period 5 min, grace 10 min, Telegram
+[healthchecks.io](https://healthchecks.io) check (period 15 min, grace 10 min, Telegram
 integration), which the Worker pings after every successful run. Logs are in
 *Cloudflare dashboard → Workers → truth-social-hebrew-alerts → Logs*, or run
 `npx wrangler tail`.
@@ -330,7 +328,7 @@ run instead of 50. Move when any of these happens:
 - `Exceeded CPU` errors in the Worker logs (10 ms is tight for parsing a
   100-post RSS feed).
 - A run can't reach all subscribers. One post takes 1 subrequest per
-  subscriber, and about 40 fit in a free run; the rest wait 5 minutes for
+  subscriber, and about 40 fit in a free run; the rest wait 15 minutes for
   the next run. Past ~40 subscribers, raise `MAX_SUBREQUESTS` (Paid only).
 
 **D1 (SQLite)** is worth it for real queries over history. Duplicate delivery
@@ -393,12 +391,12 @@ npx wrangler secret put HEALTHCHECK_URL          # optional
 ### Verify the dry run (at least 24 h)
 
 ```bash
-npx wrangler tail                                # a "Run start [DRY RUN]" line every 5 minutes
+npx wrangler tail                                # a "Run start [DRY RUN]" line every 15 minutes
 ```
 
-- Every 5 minutes the logs show `Run start [DRY RUN]` followed by `Run end`.
+- Every 15 minutes the logs show `Run start [DRY RUN]` followed by `Run end`.
 - When Trump posts, you get a **🧪 DRY RUN** preview with the tag line, within
-  5 minutes.
+  15 minutes.
 - There are no ⏰/📡 alerts, and no errors under *Workers → Logs*.
 
 ## Cutover
@@ -442,8 +440,8 @@ npx wrangler tail         # keep open while testing
    then the welcome, within seconds. `tail` shows `Unsubscribed chat#…` and
    `Subscribed chat#…`.
 2. A non-matching URL gives 404: `curl -s -o /dev/null -w '%{http_code}\n' "$WORKER_URL/"`.
-3. Every 5 minutes `tail` shows `Run start` without `[DRY RUN]`. The next post
-   reaches subscribers with the tag line, within 5 minutes of being
+3. Every 15 minutes `tail` shows `Run start` without `[DRY RUN]`. The next post
+   reaches subscribers with the tag line, within 15 minutes of being
    published.
 4. `npx wrangler kv key get meta --binding STATE --remote` shows `lastSeen`
    advancing.
@@ -521,8 +519,7 @@ src/log.ts, text.ts   Redacting logger; HTML and splitting helpers
 scripts/              Secret scan, webhook, state import/export, Gemini error reader
 test/                 Vitest suites
 wrangler.toml         Worker config (no secrets)
-docs/                 This guide, configuration, history cleanup, migration proposal
+docs/                 This guide, configuration, migration proposal
 ```
 
-[HISTORY_CLEANUP.md](HISTORY_CLEANUP.md) covers removing old state
-files from git history. The Python bot that used to live in `legacy/` is gone.
+The Python bot that used to live in `legacy/` is gone.

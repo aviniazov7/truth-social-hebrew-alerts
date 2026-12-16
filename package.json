@@ -3,6 +3,20 @@
   "private": true,
   "type": "module",
   "description": "Trump's Truth Social posts, translated to Hebrew and tagged for market impact, broadcast on Telegram. Runs as a Cloudflare Worker.",
+  "license": "MIT",
+  "author": "Avraham Niazov",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/aviniazov7/truth-social-hebrew-alerts.git"
+  },
+  "keywords": [
+    "telegram-bot",
+    "cloudflare-workers",
+    "truth-social",
+    "hebrew",
+    "translation",
+    "gemini"
+  ],
   "scripts": {
     "dev": "wrangler dev --test-scheduled",
     "deploy": "wrangler deploy",
