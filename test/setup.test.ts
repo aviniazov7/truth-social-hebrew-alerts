@@ -45,20 +45,33 @@ describe("ensureTelegramSetup", () => {
     const set = body(ctx.calls[1] as Call);
     expect(set.url).toBe(`${WORKER}${await webhookPath(secret)}`);
     expect(set.secret_token).toBe(secret);
-    expect(set.allowed_updates).toEqual(["message", "my_chat_member"]);
+    expect(set.allowed_updates).toEqual(["message", "my_chat_member", "callback_query"]);
     const menus = ctx.calls.slice(2, 5).map(body);
     expect(menus.map((m) => m.scope)).toEqual([
       { type: "all_private_chats" },
       { type: "all_group_chats" },
       { type: "chat", chat_id: "999" },
     ]);
-    expect(menus[0].commands.map((c: { command: string }) => c.command)).toEqual(["start", "stop"]);
+    expect(menus[0].commands.map((c: { command: string }) => c.command)).toEqual([
+      "start",
+      "last",
+      "settings",
+      "stop",
+    ]);
     expect(menus[1].commands.map((c: { command: string }) => c.command)).toEqual([
       "start",
-      "stop",
+      "last",
+      "settings",
       "trumphere",
+      "stop",
     ]);
-    expect(menus[2].commands.map((c: { command: string }) => c.command)).toEqual(["start", "stop", "stats"]);
+    expect(menus[2].commands.map((c: { command: string }) => c.command)).toEqual([
+      "start",
+      "last",
+      "settings",
+      "stop",
+      "stats",
+    ]);
     expect(body(ctx.calls[5] as Call).chat_id).toBe("999");
   });
 

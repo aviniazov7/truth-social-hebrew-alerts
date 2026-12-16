@@ -5,7 +5,9 @@
  * Keys:
  *   meta                    cursor (lastSeen, sentAhead), posts in progress,
  *                           heartbeat, source-failure counter, menu fingerprint
- *   sub:<chatId>            one key per subscriber; forum topic in metadata
+ *   sub:<chatId>            one key per subscriber; forum topic, join time and
+ *                           /settings in metadata
+ *   recent-posts            the last sent posts, for /last
  *   sent:<postId>           mirror of the send claim in the Coordinator
  *                           Durable Object: { chatId: status }. The object
  *                           is what makes a send exactly-once; this key is
@@ -39,6 +41,7 @@ import { type ActivityStats, RUN_LOCK_NAME, type RunLock, TOMBSTONE_TTL_MS } fro
 import { DoKV } from "./do-kv";
 import type { Env } from "./env";
 import type { Cursor } from "./posts";
+import { type Prefs, parsePrefs, type StoredPrefs, storePrefs } from "./prefs";
 import type { Post } from "./sources";
 import type { PostAnalysis } from "./tagging";
 import type { SendStatus } from "./telegram";
@@ -93,6 +96,32 @@ export const emptyMeta = (): Meta => ({
 export interface Subscriber {
   chatId: string;
   threadId: string | null;
+  /** Set only when the chat changed something in /settings. */
+  prefs?: Prefs;
+}
+
+interface SubscriberMeta {
+  thread?: string | null;
+  since?: number;
+  /** /settings, compact (see prefs.ts); absent for the defaults. */
+  p?: StoredPrefs;
+}
+
+/** A sent post, kept for /last. */
+export interface RecentPost {
+  id: string;
+  impact: string | null;
+  categories: string[];
+  message: string;
+}
+/** How many recent posts /last can pick from (after a chat's filters). */
+export const RECENT_POSTS_KEPT = 10;
+const RECENT_KEY = "recent-posts";
+
+function subscriberFrom(chatId: string, metadata: SubscriberMeta | null | undefined): Subscriber {
+  const sub: Subscriber = { chatId, threadId: metadata?.thread ?? null };
+  if (metadata?.p) sub.prefs = parsePrefs(metadata.p);
+  return sub;
 }
 
 const DAY_S = 24 * 60 * 60;
@@ -212,29 +241,72 @@ export class Store {
     const subs: Subscriber[] = [];
     let cursor: string | undefined;
     do {
-      const page = await this.kv.list<{ thread?: string | null }>({ prefix: "sub:", cursor });
-      for (const key of page.keys) {
-        subs.push({ chatId: key.name.slice(4), threadId: key.metadata?.thread ?? null });
-      }
+      const page = await this.kv.list<SubscriberMeta>({ prefix: "sub:", cursor });
+      for (const key of page.keys) subs.push(subscriberFrom(key.name.slice(4), key.metadata));
       cursor = page.list_complete ? undefined : page.cursor;
     } while (cursor);
     return subs.sort((a, b) => a.chatId.localeCompare(b.chatId));
   }
 
   async getSubscriber(chatId: string): Promise<Subscriber | null> {
-    const { value, metadata } = await this.kv.getWithMetadata<{ thread?: string | null }>(`sub:${chatId}`);
-    return value === null ? null : { chatId, threadId: metadata?.thread ?? null };
+    const { value, metadata } = await this.kv.getWithMetadata<SubscriberMeta>(`sub:${chatId}`);
+    return value === null ? null : subscriberFrom(chatId, metadata);
   }
 
-  async putSubscriber(chatId: string, threadId: string | null, now: number = Date.now()): Promise<void> {
-    // Thread in metadata, so listSubscribers needs no per-key reads. `since`
-    // (first subscribe, for the admin stats) is kept on a repeated /start.
-    // A subscriber from before `since` existed stays without one, so it is
-    // never counted as new.
-    const { value, metadata } = await this.kv.getWithMetadata<{ since?: number }>(`sub:${chatId}`);
+  /**
+   * Subscribe, or update the topic. Thread and settings live in metadata, so
+   * listSubscribers needs no per-key reads. `since` (first subscribe, for the
+   * admin stats) and the settings are kept on a repeated /start; `prefs`
+   * replaces the settings (a group that moved to a new chat id keeps them).
+   * A subscriber from before `since` existed stays without one, so it is
+   * never counted as new.
+   */
+  async putSubscriber(
+    chatId: string,
+    threadId: string | null,
+    now: number = Date.now(),
+    prefs?: Prefs,
+  ): Promise<void> {
+    const { value, metadata } = await this.kv.getWithMetadata<SubscriberMeta>(`sub:${chatId}`);
     const since = value === null ? now : metadata?.since;
-    const meta = typeof since === "number" ? { thread: threadId, since } : { thread: threadId };
+    const stored = prefs ? storePrefs(prefs) : value === null ? undefined : metadata?.p;
+    const meta: SubscriberMeta = { thread: threadId };
+    if (typeof since === "number") meta.since = since;
+    if (stored) meta.p = stored;
     await this.write("subscriber", () => this.kv.put(`sub:${chatId}`, "1", { metadata: meta }));
+  }
+
+  /** Save a subscriber's /settings; false when the chat is not subscribed. */
+  async setSubscriberPrefs(chatId: string, prefs: Prefs): Promise<boolean> {
+    const current = await this.getSubscriber(chatId);
+    if (!current) return false;
+    await this.putSubscriber(chatId, current.threadId, Date.now(), prefs);
+    return true;
+  }
+
+  async getRecentPosts(): Promise<RecentPost[]> {
+    const raw = await this.kv.get<RecentPost[]>(RECENT_KEY, "json");
+    return Array.isArray(raw) ? raw : [];
+  }
+
+  /** Update a kept post in place (after its English was repaired); no-op if it is not kept. */
+  async replaceRecentPost(
+    id: string,
+    message: string,
+    impact: string | null,
+    categories: string[],
+  ): Promise<void> {
+    const kept = await this.getRecentPosts();
+    if (!kept.some((p) => p.id === id)) return;
+    const next = kept.map((p) => (p.id === id ? { id, impact, categories, message } : p));
+    await this.write("recent posts", () => this.kv.put(RECENT_KEY, JSON.stringify(next)));
+  }
+
+  /** Remember a sent post for /last (newest last, at most RECENT_POSTS_KEPT). */
+  async addRecentPost(post: RecentPost): Promise<void> {
+    const kept = (await this.getRecentPosts()).filter((p) => p.id !== post.id);
+    const next = [...kept, post].slice(-RECENT_POSTS_KEPT);
+    await this.write("recent posts", () => this.kv.put(RECENT_KEY, JSON.stringify(next)));
   }
 
   async deleteSubscriber(chatId: string): Promise<void> {

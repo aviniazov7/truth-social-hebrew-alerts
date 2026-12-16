@@ -13,6 +13,7 @@
 import { loadConfig } from "./config";
 import type { Env } from "./env";
 import { scrub, toHex } from "./log";
+import { applySetting, DEFAULT_PREFS, settingsKeyboard, settingsText, wantsPost } from "./prefs";
 import { type Ctx, type Fetcher, makeCtx } from "./runtime";
 import { formatStats } from "./stats";
 import { openStore, type Store } from "./store";
@@ -143,6 +144,13 @@ export interface Update {
     chat?: Chat;
     new_chat_member?: { status?: string };
   };
+  /** A press on a /settings button. */
+  callback_query?: {
+    id: string;
+    from?: { id: number };
+    data?: string;
+    message?: { message_id: number; chat?: Chat };
+  };
 }
 
 const GROUP_TYPES = new Set(["group", "supergroup"]);
@@ -150,13 +158,21 @@ const GROUP_TYPES = new Set(["group", "supergroup"]);
 const WELCOME_PRIVATE =
   "🇺🇸🇮🇱 <b>ברוכים הבאים!</b>\n\n" +
   "אני שולח את הפוסטים של דונלד טראמפ מ-Truth Social, מתורגמים לעברית, עם תיוג השפעה על השווקים.\n\n" +
-  "📬 כל פוסט חדש יישלח אליך אוטומטית. להפסקה — /stop\n\n" +
-  "💡 אפשר גם להוסיף אותי לקבוצה או לערוץ. כדי שאשלח לנושא ספציפי\nבקבוצה — שלח /trumphere בתוך הנושא הרצוי.";
+  "📬 כל פוסט חדש יישלח אליך אוטומטית.\n" +
+  "🕘 /last - הפוסטים האחרונים\n" +
+  "⚙️ /settings - לבחור אילו פוסטים לקבל, ושעות שקטות\n" +
+  "🛑 /stop - הפסקת ההתראות\n\n" +
+  "💡 אפשר גם להוסיף אותי לקבוצה או לערוץ. כדי שאשלח לנושא ספציפי בקבוצה, שלח /trumphere בתוך הנושא הרצוי.";
 const WELCOME_TOPIC = "🇺🇸🇮🇱 <b>שלום!</b>\nאני אשלח את הפוסטים של טראמפ <b>בנושא הזה</b>, מתורגמים לעברית.";
 const WELCOME_GROUP =
   "🇺🇸🇮🇱 <b>שלום!</b>\nאני אשלח לקבוצה הזאת את הפוסטים של טראמפ מתורגמים לעברית, אוטומטית.\n\n" +
-  "💡 אם תרצה שאשלח לנושא ספציפי — שלח /trumphere בתוך הנושא הרצוי.";
-const STOPPED = "🛑 הפסקתי לשלוח לכאן את הפוסטים של טראמפ. כדי לחזור — /start";
+  "💡 אם תרצו שאשלח לנושא ספציפי, שלחו /trumphere בתוך הנושא הרצוי. לבחירת סוגי הפוסטים: /settings";
+const STOPPED = "🛑 הפסקתי לשלוח לכאן את הפוסטים של טראמפ. כדי לחזור - /start";
+const NOT_SUBSCRIBED = "כדי לבחור הגדרות, קודם צריך להירשם: /start";
+const NO_RECENT = "עוד אין פוסטים להציג. הפוסט הבא של טראמפ יגיע לכאן אוטומטית.";
+const NONE_MATCHING = "אין פוסטים אחרונים שמתאימים להגדרות שלך. אפשר לשנות אותן ב-/settings";
+/** How many posts /last sends. */
+export const LAST_POSTS = 3;
 // A private user may still have the old reply keyboard stuck.
 const REMOVE_KEYBOARD = { remove_keyboard: true };
 
@@ -197,7 +213,66 @@ async function isGroupAdmin(ctx: Ctx, chatId: string, userId: number | undefined
  * chat. Adding/removing the bot to/from a chat subscribes or unsubscribes it.
  * Everything else is ignored: the bot is broadcast-only.
  */
+/** A /settings button: save the change and redraw the message. */
+async function handleSettingsButton(
+  ctx: Ctx,
+  store: Store,
+  query: NonNullable<Update["callback_query"]>,
+): Promise<void> {
+  const answer = (text?: string) =>
+    telegramCall(
+      ctx,
+      "answerCallbackQuery",
+      { callback_query_id: query.id, ...(text ? { text } : {}) },
+      { idempotent: true },
+    );
+  const chat = query.message?.chat;
+  if (!chat || !query.message || !query.data) {
+    await answer();
+    return;
+  }
+  const chatId = String(chat.id);
+  const isGroup = GROUP_TYPES.has(chat.type);
+  if (chat.type !== "private" && !isGroup) {
+    await answer();
+    return;
+  }
+  if (isGroup && !(await isGroupAdmin(ctx, chatId, query.from?.id))) {
+    await answer("רק מנהלי הקבוצה יכולים לשנות את ההגדרות");
+    return;
+  }
+  const sub = await store.getSubscriber(chatId);
+  if (!sub) {
+    await answer("הצ'אט לא רשום. שלחו /start קודם");
+    return;
+  }
+  const next = applySetting(sub.prefs ?? DEFAULT_PREFS, query.data);
+  if (!next) {
+    await answer();
+    return;
+  }
+  await store.setSubscriberPrefs(chatId, next);
+  ctx.log.info(`Settings changed for ${await ctx.log.chat(chatId)}`);
+  await telegramCall(
+    ctx,
+    "editMessageText",
+    {
+      chat_id: chatId,
+      message_id: query.message.message_id,
+      text: settingsText(next, isGroup),
+      parse_mode: "HTML",
+      reply_markup: settingsKeyboard(next),
+    },
+    { idempotent: true },
+  );
+  await answer("נשמר ✅");
+}
+
 export async function handleUpdate(ctx: Ctx, store: Store, update: Update): Promise<void> {
+  if (update.callback_query) {
+    await handleSettingsButton(ctx, store, update.callback_query);
+    return;
+  }
   const member = update.my_chat_member;
   if (member?.chat) {
     const chatId = String(member.chat.id);
@@ -226,7 +301,7 @@ export async function handleUpdate(ctx: Ctx, store: Store, update: Update): Prom
   const chatId = String(message.chat.id);
   const chatType = message.chat.type;
   const [command = "", mention] = (text.split(/\s+/)[0] ?? "").slice(1).toLowerCase().split("@");
-  if (!["start", "trumphere", "stop", "stats"].includes(command)) return;
+  if (!["start", "trumphere", "stop", "stats", "last", "settings"].includes(command)) return;
   // "/start@OtherBot" in a group is meant for another bot.
   if (mention && mention !== (await botUsername(ctx, store))) return;
 
@@ -250,6 +325,37 @@ export async function handleUpdate(ctx: Ctx, store: Store, update: Update): Prom
     message.is_topic_message && message.message_thread_id !== undefined
       ? String(message.message_thread_id)
       : null;
+
+  const isGroup = GROUP_TYPES.has(chatType);
+  if (chatType !== "private" && !isGroup) return;
+
+  if (command === "last") {
+    // In a group only admins, so members can't flood it.
+    if (isGroup && !(await isGroupAdmin(ctx, chatId, message.from?.id))) return;
+    const [recent, sub] = await Promise.all([store.getRecentPosts(), store.getSubscriber(chatId)]);
+    const matching = recent.filter((p) => wantsPost(sub?.prefs, p.impact, p.categories)).slice(-LAST_POSTS);
+    if (!matching.length) {
+      await sendMessage(ctx, chatId, recent.length ? NONE_MATCHING : NO_RECENT, { threadId });
+      return;
+    }
+    for (const post of matching) await sendMessage(ctx, chatId, post.message, { threadId });
+    ctx.log.info(`Sent the last ${matching.length} post(s) to ${await ctx.log.chat(chatId)} (/last)`);
+    return;
+  }
+
+  if (command === "settings") {
+    const sub = await store.getSubscriber(chatId);
+    if (!sub) {
+      await sendMessage(ctx, chatId, NOT_SUBSCRIBED, { threadId });
+      return;
+    }
+    const prefs = sub.prefs ?? DEFAULT_PREFS;
+    await sendMessage(ctx, chatId, settingsText(prefs, isGroup), {
+      threadId,
+      replyMarkup: settingsKeyboard(prefs),
+    });
+    return;
+  }
 
   if (command === "stop") {
     if (

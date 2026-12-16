@@ -47,7 +47,7 @@ if (command === "set") {
   await call("setWebhook", {
     url: `${workerUrl}${webhookPath(secret)}`,
     secret_token: secret,
-    allowed_updates: ["message", "my_chat_member"],
+    allowed_updates: ["message", "my_chat_member", "callback_query"],
     max_connections: 10,
     // Keep /start messages sent while switching over.
     drop_pending_updates: false,

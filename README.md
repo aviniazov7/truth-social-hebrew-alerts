@@ -31,6 +31,8 @@ Donald Trump's Truth Social posts, translated into Hebrew and tagged by likely m
 | Command | What it does |
 |---|---|
 | `/start` | Subscribe this chat |
+| `/last` | Show the last 3 posts (that match your settings) |
+| `/settings` | Choose which posts to get: all, 🟠 and up, or 🔴 only; only some topics; and quiet hours (23:00-07:00 Israel time, no sound) |
 | `/stop` | Unsubscribe this chat |
 | `/trumphere` | In a group with topics, send posts to the topic where you sent the command |
 
@@ -145,14 +147,14 @@ Truth Social's own API and RSS answer 403, so the Worker reads the trumpstruth.o
 
 ```bash
 npm ci
-npm test                         # 267 tests on the Workers runtime, no network
+npm test                         # 286 tests on the Workers runtime, no network
 npm run coverage                 # fails below 85% line coverage
 npm run lint                     # Biome and tsc
 cp .dev.vars.example .dev.vars   # placeholders only, then fill in your own values
 npm run dev                      # trigger a run: curl "http://localhost:8787/__scheduled"
 ```
 
-Coverage on 17/12/2026: 92.97% lines, 94.1% functions, 89.96% statements, 80.91% branches. The [tests workflow](.github/workflows/tests.yml) also scans for secrets and dry-runs the bundle on every push. Outbound calls in tests go through an injected `fetch`.
+Coverage on 17/12/2026: 93.23% lines, 94.55% functions, 90.38% statements, 81.86% branches. The [tests workflow](.github/workflows/tests.yml) also scans for secrets and dry-runs the bundle on every push. Outbound calls in tests go through an injected `fetch`.
 
 | | |
 |---|---|

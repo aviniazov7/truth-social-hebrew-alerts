@@ -18,7 +18,7 @@ import {
   sanitizeArabicWords,
 } from "../src/translate";
 import { bindWorkersAi, extractWorkersAiText } from "../src/workers-ai";
-import { CLIENTS5, type Call, GEMINI, GTX, MYMEMORY, geminiAnswer, json, testCtx } from "./helpers";
+import { type Call, CLIENTS5, GEMINI, GTX, geminiAnswer, json, MYMEMORY, testCtx } from "./helpers";
 
 const ENGLISH = "I am raising Tariffs on China to 100%, effective November 1st!";
 const HEBREW = "אני מעלה את המכסים על סין ל-100%, החל מ-1 בנובמבר!";
