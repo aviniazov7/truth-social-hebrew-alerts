@@ -408,7 +408,7 @@ across. `trump-check.yml` has since been deleted, so step 1 is not something
 to run again. Rollback is [below](#rollback): previews only, no second bot.
 
 ```bash
-REPO=aviniazov7/trump-telegram-bot
+REPO=aviniazov7/truth-social-hebrew-alerts
 
 # 1. Stop the legacy bot, so the two bots never both send. Wait until no run is in progress.
 gh workflow disable trump-check.yml -R "$REPO"

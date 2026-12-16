@@ -1,10 +1,10 @@
 # Trump Truth Social → Hebrew Telegram
 
-[![Tests](https://github.com/aviniazov7/trump-telegram-bot/actions/workflows/tests.yml/badge.svg)](https://github.com/aviniazov7/trump-telegram-bot/actions/workflows/tests.yml)
+[![Tests](https://github.com/aviniazov7/truth-social-hebrew-alerts/actions/workflows/tests.yml/badge.svg)](https://github.com/aviniazov7/truth-social-hebrew-alerts/actions/workflows/tests.yml)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.9-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
 [![Cloudflare Workers](https://img.shields.io/badge/Cloudflare-Workers-F38020?logo=cloudflare&logoColor=white)](https://developers.cloudflare.com/workers/)
-[![tests](https://img.shields.io/badge/tests-201%20passed-brightgreen)](https://github.com/aviniazov7/trump-telegram-bot/actions/workflows/tests.yml)
-[![Coverage](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/aviniazov7/trump-telegram-bot/badges/coverage.json)](https://github.com/aviniazov7/trump-telegram-bot/actions/workflows/tests.yml)
+[![tests](https://img.shields.io/badge/tests-201%20passed-brightgreen)](https://github.com/aviniazov7/truth-social-hebrew-alerts/actions/workflows/tests.yml)
+[![Coverage](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/aviniazov7/truth-social-hebrew-alerts/badges/coverage.json)](https://github.com/aviniazov7/truth-social-hebrew-alerts/actions/workflows/tests.yml)
 
 Hebrew broadcasts of Donald Trump's Truth Social posts, tagged by likely market impact, on Telegram within minutes of publication. Live bot: [t.me/TrumpHebrewBot](https://t.me/TrumpHebrewBot).
 
