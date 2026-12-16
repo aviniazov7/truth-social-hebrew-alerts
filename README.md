@@ -10,12 +10,6 @@ Hebrew broadcasts of Donald Trump's Truth Social posts, tagged by likely market 
 
 Built by [Avraham Niazov](https://github.com/aviniazov7).
 
-## Demo
-
-![Demo: a Trump post arriving in Hebrew on Telegram](docs/images/demo.gif)
-
-A Trump post arriving in Hebrew on Telegram, minutes after publication.
-
 ## What it does
 
 Every five minutes a Cloudflare Worker reads new posts, translates them into Hebrew, labels the likely market impact, and sends one message to every subscriber. A Telegram webhook handles `/start`, `/stop`, and `/trumphere`.
