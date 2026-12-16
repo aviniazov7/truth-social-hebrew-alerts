@@ -149,6 +149,8 @@ export interface SendOptions {
   reserve?: number;
   /** Admin alerts: may run past the run's time budget (see Budget.canFetch). */
   urgent?: boolean;
+  /** Deliver without a notification sound (quiet hours). */
+  silent?: boolean;
 }
 
 export async function sendMessage(
@@ -173,6 +175,7 @@ export async function sendMessage(
       link_preview_options: { is_disabled: true },
     };
     if (opts.threadId) payload.message_thread_id = Number(opts.threadId);
+    if (opts.silent) payload.disable_notification = true;
     if (opts.replyMarkup && i === chunks.length - 1) payload.reply_markup = opts.replyMarkup;
 
     let resp = await telegramCall(ctx, "sendMessage", payload, { urgent });

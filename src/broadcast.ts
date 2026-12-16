@@ -18,6 +18,7 @@ import { scrub, toHex } from "./log";
 import { buildMediaDigest, buildMessage, translatableText } from "./message";
 import { alertAdmin, checkHeartbeat, recordSourceFailure, recordSuccess } from "./monitor";
 import { advanceCursor, filterNewPosts, hasGap, mediaDigestId, sendOrder } from "./posts";
+import { inQuietHours, wantsPost } from "./prefs";
 import type { Ctx } from "./runtime";
 import { contains, fetchPosts, type Post, pureRepostIds, sameMediaRepostIds } from "./sources";
 import { KvWriteError, type Meta, type Store, type Subscriber } from "./store";
@@ -32,7 +33,10 @@ const RESERVED_SUBREQUESTS = 2;
 /** How long a KV-failure alert stays muted (the free-plan quota resets daily). */
 const KV_ALERT_MUTE_MINUTES = 12 * 60;
 
-/** The bot is broadcast-only: no slash-command menu, default menu button. */
+/**
+ * Default-scope menu: empty, with the default menu button. The real command
+ * menus are set per scope by setup.ts, and a narrower scope wins.
+ */
 export const BOT_MENU_CONFIG: [string, unknown][] = [
   ["setMyCommands", { commands: [] }],
   ["setChatMenuButton", { menu_button: { type: "default" } }],
@@ -66,6 +70,7 @@ interface Prepared {
   post: Post;
   message: string;
   impact: PostAnalysis["impact"];
+  categories: string[];
   translated: boolean;
 }
 
@@ -126,14 +131,17 @@ async function deliverPost(
   );
   if (room <= 0 || ctx.budget.timeUp()) return { outcome: "out-of-budget", delivered: [] };
 
+  // A chat whose /settings filter this post out is never claimed or sent to.
+  const wanted = targets.filter((t) => wantsPost(t.prefs, item.impact, item.categories));
+  const quiet = inQuietHours(ctx.now());
   const claimed = new Set(
     await store.claimSends(
       id,
-      targets.map((t) => t.logKey),
+      wanted.map((t) => t.logKey),
       ctx.now(),
     ),
   );
-  const todo = targets.filter((t) => claimed.has(t.logKey));
+  const todo = wanted.filter((t) => claimed.has(t.logKey));
   if (!todo.length) return { outcome: "done", delivered: [] };
   const batch = todo.slice(0, room);
 
@@ -154,6 +162,7 @@ async function deliverPost(
     const result = await sendMessage(ctx, target.chatId, item.message, {
       threadId: target.threadId,
       reserve: RESERVED_SUBREQUESTS,
+      silent: quiet && Boolean(target.prefs?.quiet),
     });
     if (result.status === "retry") {
       updates[target.logKey] = null; // definitely not delivered
@@ -172,7 +181,7 @@ async function deliverPost(
       if (!ctx.cfg.dryRun && result.migratedTo) {
         updates[result.migratedTo] = result.status;
         await store.deleteSubscriber(target.chatId);
-        await store.putSubscriber(result.migratedTo, target.threadId);
+        await store.putSubscriber(result.migratedTo, target.threadId, ctx.now(), target.prefs);
       }
       if (!ctx.cfg.dryRun && result.status === "gone") {
         await store.deleteSubscriber(target.chatId);
@@ -404,7 +413,13 @@ async function deliverNewPosts(
     }
     let message = buildMessage(post, analysis);
     if (ctx.cfg.dryRun) message = `🧪 <b>DRY RUN</b> — היה נשלח ל-${subscriberCount} מנויים:\n\n${message}`;
-    prepared.push({ post, message, impact: analysis.impact, translated: analysis.translated });
+    prepared.push({
+      post,
+      message,
+      impact: analysis.impact,
+      categories: analysis.categories,
+      translated: analysis.translated,
+    });
   }
   const quotaOut = gaveUp.filter((g) => g.quota);
   if (quotaOut.length) {
@@ -459,6 +474,15 @@ async function deliverNewPosts(
       delete meta.pending[id];
       advanceCursor(meta, chronological, id);
       await persist();
+      // For /last. A dry-run preview was never broadcast, so it is not kept.
+      if (!ctx.cfg.dryRun) {
+        await store.addRecentPost({
+          id,
+          impact: item.impact,
+          categories: item.categories,
+          message: item.message,
+        });
+      }
     }
     if (outcome === "out-of-budget") {
       ctx.log.info(`Run budget used up at post ${id} — continuing next run`);
@@ -534,6 +558,7 @@ async function deliverTextless(
     post: { id: digestId, text: "", createdAt: chosen[0]?.createdAt ?? "", url: "" },
     message,
     impact: null,
+    categories: [],
     translated: true,
   };
   if (meta.pending[digestId] === undefined) {
@@ -609,6 +634,8 @@ async function repairPendingMessages(ctx: Ctx, store: Store, justSent: Set<strin
     await store.putAnalysis(id, fresh);
 
     let message = buildMessage(repair.post, fresh);
+    // /last shows the Hebrew too, not the English that went out first.
+    if (!repair.dryRun) await store.replaceRecentPost(id, message, fresh.impact, fresh.categories);
     if (repair.dryRun)
       message = `🧪 <b>DRY RUN</b> — היה נשלח ל-${repair.subscriberCount} מנויים:\n\n${message}`;
     const chunks = splitForTelegram(message);

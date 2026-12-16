@@ -1124,8 +1124,10 @@ describe("KV write failures", () => {
     await run();
     expect(tg.sent).toHaveLength(5);
     expect(flaky.writes.filter((k) => k.startsWith("sent:"))).toEqual(["sent:2"]);
-    // mirror + analysis + meta (cursor moved; the heartbeat alone does not write meta)
-    expect(flaky.writes).toHaveLength(3);
+    // mirror + analysis + meta (cursor moved; the heartbeat alone does not
+    // write meta) + the /last list
+    expect(flaky.writes).toHaveLength(4);
+    expect(flaky.writes).toContain("recent-posts");
   });
 });
 
@@ -1204,6 +1206,7 @@ describe("post-send Hebrew repair", () => {
     expect(second.tg.postsTo("b")).toEqual(["2"]);
     expect(second.tg.sent.find((s) => s.chat === "a")?.text).toContain("⚠️ התרגום לעברית אינו זמין כרגע.");
     expect(second.tg.edited).toEqual([]);
+    expect((await store.getRecentPosts())[0]?.message).toContain("⚠️ התרגום לעברית אינו זמין כרגע.");
     const queued = await store.getRepair("2");
     expect(queued).not.toBeNull();
     expect(Object.keys(queued?.messages ?? {}).sort()).toEqual(["a", "b"]);
@@ -1225,5 +1228,76 @@ describe("post-send Hebrew repair", () => {
     }
     expect(await store.getRepair("2")).toBeNull();
     expect((await store.getAnalysis("2"))?.translated).toBe(true);
+    // /last now shows the Hebrew, with the new tags.
+    const [kept] = await store.getRecentPosts();
+    expect(kept?.message).toContain("תרגום משוחזר בעברית");
+    expect(kept).toMatchObject({ id: "2", impact: "high", categories: ["tariffs"] });
+  });
+});
+
+describe("per-chat settings", () => {
+  const QUIET_NOW = Date.UTC(2027, 0, 15, 22, 0); // 00:00 in Israel
+
+  it("sends each chat only the posts its settings allow", async () => {
+    await seed("1", ["all", "high", "fed"]);
+    await store.setSubscriberPrefs("high", { impact: "high", topics: [], quiet: false });
+    await store.setSubscriberPrefs("fed", { impact: "all", topics: ["fed_rates"], quiet: false });
+    const { tg, run } = setup({ feed: ["3", "2", "1"], impacts: { "2": "high", "3": "low" } });
+    await run();
+    expect(tg.postsTo("all").sort()).toEqual(["2", "3"]);
+    expect(tg.postsTo("high")).toEqual(["2"]);
+    // Tagged "other" by the fake Gemini: no Fed topic, so nothing.
+    expect(tg.postsTo("fed")).toEqual([]);
+    const meta = await store.getMeta();
+    expect(meta).toMatchObject({ lastSeen: "3", pending: {} });
+  });
+
+  it("sends silently in quiet hours to chats that turned them on", async () => {
+    await seed("1", ["loud", "quiet"], { lastSuccess: QUIET_NOW });
+    await store.setSubscriberPrefs("quiet", { impact: "all", topics: [], quiet: true });
+    const { ctx, run } = setup({ feed: ["2", "1"], now: QUIET_NOW });
+    await run();
+    const sends = ctx.calls
+      .filter((c) => c.url.endsWith("/sendMessage"))
+      .map((c) => JSON.parse(c.body) as { chat_id: string; disable_notification?: boolean });
+    expect(sends.find((s) => s.chat_id === "quiet")?.disable_notification).toBe(true);
+    expect(sends.find((s) => s.chat_id === "loud")?.disable_notification).toBeUndefined();
+  });
+
+  it("keeps a sent post for /last, but not a dry-run preview", async () => {
+    await seed("1", ["a"]);
+    await setup({ feed: ["2", "1"], impacts: { "2": "medium" } }).run();
+    const recent = await store.getRecentPosts();
+    expect(recent.map((p) => [p.id, p.impact])).toEqual([["2", "medium"]]);
+    expect(recent[0]?.message).toContain("number-2");
+
+    await setup({ feed: ["3", "2", "1"], cfg: { dryRun: true } }).run();
+    expect((await store.getRecentPosts()).map((p) => p.id)).toEqual(["2"]);
+  });
+
+  it("keeps a chat's settings on /start again and when a group moves to a new id", async () => {
+    await store.putSubscriber("-5", "7");
+    await store.setSubscriberPrefs("-5", { impact: "medium", topics: ["oil"], quiet: true });
+    await store.putSubscriber("-5", null);
+    expect(await store.getSubscriber("-5")).toEqual({
+      chatId: "-5",
+      threadId: null,
+      prefs: { impact: "medium", topics: ["oil"], quiet: true },
+    });
+
+    await seed("1", []);
+    // The chat picked oil, so the post must be tagged oil to reach it.
+    const oil = setup({
+      feed: ["2", "1"],
+      gemini: () =>
+        json(geminiAnswer({ hebrew: "תרגום של פוסט number-2", categories: ["oil"], impact: "high" })),
+    });
+    oil.tg.behavior.set("-5", () => tgError(400, "group chat was upgraded", { migrate_to_chat_id: -1009 }));
+    await oil.run();
+    expect(await store.getSubscriber("-1009")).toEqual({
+      chatId: "-1009",
+      threadId: null,
+      prefs: { impact: "medium", topics: ["oil"], quiet: true },
+    });
   });
 });

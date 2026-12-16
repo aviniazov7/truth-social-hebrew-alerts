@@ -132,6 +132,8 @@ GitHub Actions: CI only (tests, lint, secret scan) + optional deploy on push to 
 | `/start` | Subscribe + welcome | Subscribe the group + welcome |
 | `/trumphere` | Same as `/start` | Inside a forum topic: send broadcasts **to that topic** |
 | `/stop` | Unsubscribe | Unsubscribe the group (group admins only) |
+| `/last` | The last 3 sent posts that match the chat's settings | Same (group admins only) |
+| `/settings` | Buttons: impact filter, topics, quiet hours | Same; only group admins can change them |
 | `/stats` | Admin only (`ADMIN_CHAT_ID`): subscriber counts, activity and system health | Ignored |
 | Bot added / removed | — | Subscribe / unsubscribe |
 
@@ -145,6 +147,13 @@ command menu: `/start` and `/stop` in private chats, plus `/trumphere` in
 groups, plus `/stats` for `ADMIN_CHAT_ID` only. A success is trusted for
 6 hours, so a normal run costs one Durable Object read. When the webhook was
 re-pointed, the admin gets "הבוט מחובר לטלגרם".
+
+**Per-chat settings.** `/settings` is stored in the subscriber's metadata, so
+the cron filters a broadcast with no extra reads (`wantsPost` in
+`src/prefs.ts`). A chat that filters a post out is never claimed for it.
+A post with no impact or no market topic (a media digest) goes only to chats
+with no filter. Quiet hours (23:00-07:00 Israel time) send with
+`disable_notification`, so the post still arrives, without a sound.
 
 ## Translation and market tags
 
@@ -300,7 +309,8 @@ integration), which the Worker pings after every successful run. Logs are in
 | Key | Holds |
 |---|---|
 | `meta` | `lastSeen`, `sentAhead`, posts in progress, heartbeat, source-failure count, menu fingerprint |
-| `sub:<chatId>` | One key per subscriber; metadata holds the forum topic and `since` (first join time, kept on a repeated `/start`; missing for subscribers from before `/stats`) |
+| `sub:<chatId>` | One key per subscriber; metadata holds the forum topic, `since` (first join time, kept on a repeated `/start`; missing for subscribers from before `/stats`) and `p`, the `/settings` choices when they differ from the defaults |
+| `recent-posts` | The last 10 sent posts (message, impact, topics), for `/last`. Not kept in dry run |
 | `sent:<postId>` | Send log `{chatId: status}`: `sending` (reserved) / `ok` / `uncertain` / `gone` / `failed`; 30-day TTL |
 | `analysis:<postId>` | Cached translation + tags (and which model); 7-day TTL |
 | `gemini-error:<postId>` | Every failed Gemini attempt for that post (time, reason per model), first failure, when it gave up; 7-day TTL |

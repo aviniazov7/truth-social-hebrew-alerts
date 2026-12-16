@@ -5,6 +5,7 @@
  */
 import type { Config } from "./config";
 import type { ActivityStats, Windowed } from "./coordinator";
+import { isDefault } from "./prefs";
 import type { Meta, Subscriber } from "./store";
 
 export interface SubscriberBreakdown {
@@ -15,16 +16,26 @@ export interface SubscriberBreakdown {
   supergroupsAndChannels: number;
   /** Group subscriptions pinned to a forum topic. */
   inTopic: number;
+  /** Chats that changed something in /settings. */
+  customSettings: number;
 }
 
 export function breakdown(subs: Subscriber[]): SubscriberBreakdown {
-  const out: SubscriberBreakdown = { total: 0, private: 0, groups: 0, supergroupsAndChannels: 0, inTopic: 0 };
-  for (const { chatId, threadId } of subs) {
+  const out: SubscriberBreakdown = {
+    total: 0,
+    private: 0,
+    groups: 0,
+    supergroupsAndChannels: 0,
+    inTopic: 0,
+    customSettings: 0,
+  };
+  for (const { chatId, threadId, prefs } of subs) {
     out.total += 1;
     if (!chatId.startsWith("-")) out.private += 1;
     else if (chatId.startsWith("-100")) out.supergroupsAndChannels += 1;
     else out.groups += 1;
     if (threadId) out.inTopic += 1;
+    if (!isDefault(prefs)) out.customSettings += 1;
   }
   return out;
 }
@@ -67,6 +78,7 @@ export function formatStats(
     `• קבוצות: ${b.groups}`,
     `• קבוצות-על וערוצים: ${b.supergroupsAndChannels}`,
     `• מתוכם בנושא מסוים בקבוצה: ${b.inTopic}`,
+    `• עם הגדרות אישיות (/settings): ${b.customSettings}`,
     "",
     "📈 <b>תנועה</b> (24 שעות / 7 ימים / 30 יום)",
     `• הצטרפו ועדיין מנויים: ${w(activity.joined)}`,

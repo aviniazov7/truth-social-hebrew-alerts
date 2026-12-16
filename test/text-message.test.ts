@@ -2,13 +2,13 @@ import { describe, expect, it } from "vitest";
 import { buildMessage, buildTagLine, formatTimestamp } from "../src/message";
 import type { Post } from "../src/sources";
 import {
-  TELEGRAM_MAX_MESSAGE_LEN,
   htmlEscape,
   htmlUnescape,
   isMeaningfulText,
   splitForTelegram,
   splitText,
   stripHtml,
+  TELEGRAM_MAX_MESSAGE_LEN,
 } from "../src/text";
 
 const POST: Post = {

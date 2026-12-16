@@ -17,22 +17,31 @@ interface BotCommand {
 
 const START: BotCommand = { command: "start", description: "הרשמה להתראות" };
 const STOP: BotCommand = { command: "stop", description: "הפסקת ההתראות" };
+const LAST: BotCommand = { command: "last", description: "הפוסטים האחרונים" };
+const SETTINGS: BotCommand = { command: "settings", description: "אילו פוסטים לקבל, ושעות שקטות" };
 
 /** The command menu, per Telegram scope. /stats is shown to the admin only. */
 export const COMMAND_MENUS: { scope: Record<string, string>; commands: BotCommand[]; admin?: true }[] = [
-  { scope: { type: "all_private_chats" }, commands: [START, STOP] },
+  { scope: { type: "all_private_chats" }, commands: [START, LAST, SETTINGS, STOP] },
   {
     scope: { type: "all_group_chats" },
-    commands: [START, STOP, { command: "trumphere", description: "שליחת הפוסטים לנושא הזה בקבוצה" }],
+    commands: [
+      START,
+      LAST,
+      SETTINGS,
+      { command: "trumphere", description: "שליחת הפוסטים לנושא הזה בקבוצה" },
+      STOP,
+    ],
   },
   {
     scope: { type: "chat" },
-    commands: [START, STOP, { command: "stats", description: "סטטיסטיקות הבוט (מנהל)" }],
+    commands: [START, LAST, SETTINGS, STOP, { command: "stats", description: "סטטיסטיקות הבוט (מנהל)" }],
     admin: true,
   },
 ];
 
-export const ALLOWED_UPDATES = ["message", "my_chat_member"];
+/** callback_query: the /settings buttons. */
+export const ALLOWED_UPDATES = ["message", "my_chat_member", "callback_query"];
 /** How long a successful check is trusted before Telegram is asked again. */
 export const SETUP_RECHECK_SECONDS = 6 * 60 * 60;
 const SETUP_KEY = "telegram-setup";

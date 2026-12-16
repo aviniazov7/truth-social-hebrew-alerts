@@ -7,10 +7,10 @@
  *                everything else is 404
  */
 import { runCron } from "./broadcast";
-import { ensureTelegramSetup } from "./setup";
 import { loadConfig } from "./config";
 import type { Env } from "./env";
 import { makeCtx } from "./runtime";
+import { ensureTelegramSetup } from "./setup";
 import { openStore } from "./store";
 import { handleAdminGeminiErrors, handleWebhook } from "./webhook";
 import { bindWorkersAi } from "./workers-ai";

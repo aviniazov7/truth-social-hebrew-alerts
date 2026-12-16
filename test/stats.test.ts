@@ -54,6 +54,7 @@ describe("/stats", () => {
     await send("/stop", { id: 5550000001, type: "private" });
     await store.putSubscriber("-12345", null);
     await store.putSubscriber("-1009876543210", "5");
+    await store.setSubscriberPrefs("-1009876543210", { impact: "high", topics: [], quiet: false });
     await store.putSendLog("p1", { "5551234567": "ok", "-12345": "gone", "-1009876543210": "ok" });
     await store.putSendLog("p2", { "5551234567": "failed" });
     await store.putAnalysis("p1", analysis("high", "gemini"));
@@ -70,6 +71,7 @@ describe("/stats", () => {
     expect(text).toContain("קבוצות: 1");
     expect(text).toContain("קבוצות-על וערוצים: 1");
     expect(text).toContain("מתוכם בנושא מסוים בקבוצה: 1");
+    expect(text).toContain("עם הגדרות אישיות (/settings): 1");
     expect(text).toContain("הצטרפו ועדיין מנויים: 3 / 3 / 3");
     expect(text).toContain("עזבו או חסמו: 1 / 1 / 1");
     expect(text).toContain("(24 שעות / 7 ימים / 30 יום): 2 / 2 / 2");
@@ -123,7 +125,14 @@ describe("stats helpers", () => {
         { chatId: "-1001", threadId: "3" },
         { chatId: "-1002", threadId: null },
       ]),
-    ).toEqual({ total: 4, private: 1, groups: 1, supergroupsAndChannels: 2, inTopic: 1 });
+    ).toEqual({
+      total: 4,
+      private: 1,
+      groups: 1,
+      supergroupsAndChannels: 2,
+      inTopic: 1,
+      customSettings: 0,
+    });
   });
 
   it("formats times as dd/mm/yyyy HH:MM in Israel time", () => {
