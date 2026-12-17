@@ -46,6 +46,9 @@ export const ALLOWED_UPDATES = ["message", "my_chat_member", "callback_query"];
 export const SETUP_RECHECK_SECONDS = 6 * 60 * 60;
 const SETUP_KEY = "telegram-setup";
 
+const sameSet = (a: string[], b: string[]) =>
+  a.length === b.length && [...a].sort().join() === [...b].sort().join();
+
 /**
  * Make sure Telegram sends updates to this Worker and shows the command menu.
  * Does nothing without WORKER_URL. Never throws: setup must not stop a run.
@@ -68,9 +71,11 @@ export async function ensureTelegramSetup(ctx: Ctx, store: Store): Promise<void>
       return;
     }
     const current = info.result as { url?: string; allowed_updates?: string[] } | undefined;
-    const sameUpdates = JSON.stringify(current?.allowed_updates ?? []) === JSON.stringify(ALLOWED_UPDATES);
+    // Telegram lists allowed_updates in its own order: compare them as sets.
+    const sameUpdates = sameSet(current?.allowed_updates ?? [], ALLOWED_UPDATES);
+    const moved = current?.url !== url;
     let connected = false;
-    if (current?.url !== url || !sameUpdates) {
+    if (moved || !sameUpdates) {
       const set = await telegramCall(
         ctx,
         "setWebhook",
@@ -88,7 +93,8 @@ export async function ensureTelegramSetup(ctx: Ctx, store: Store): Promise<void>
         ctx.log.warn(`Telegram setup: setWebhook failed (${set.errorCode} ${set.description})`);
         return;
       }
-      connected = true;
+      // Tell the admin only when the bot was cut off; a new update type is routine.
+      connected = moved;
       ctx.log.info("Telegram setup: webhook now points at this Worker");
     }
 
