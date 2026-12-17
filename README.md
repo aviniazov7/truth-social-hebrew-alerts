@@ -147,7 +147,7 @@ Truth Social's own API and RSS answer 403, so the Worker reads the trumpstruth.o
 
 ```bash
 npm ci
-npm test                         # 286 tests on the Workers runtime, no network
+npm test                         # 288 tests on the Workers runtime, no network
 npm run coverage                 # fails below 85% line coverage
 npm run lint                     # Biome and tsc
 cp .dev.vars.example .dev.vars   # placeholders only, then fill in your own values

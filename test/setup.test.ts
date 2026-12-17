@@ -96,6 +96,40 @@ describe("ensureTelegramSetup", () => {
     ]);
   });
 
+  it("leaves the webhook alone when Telegram lists the same updates in another order", async () => {
+    const probe = testCtx({}, { workerUrl: WORKER });
+    const url = `${WORKER}${await webhookPath(await webhookSecret(probe.cfg))}`;
+    const ctx = testCtx(
+      {
+        [TELEGRAM]: (call: Call) =>
+          method(call) === "getWebhookInfo"
+            ? json({ ok: true, result: { url, allowed_updates: [...ALLOWED_UPDATES].reverse() } })
+            : json({ ok: true, result: true }),
+      },
+      { workerUrl: WORKER },
+    );
+    await ensureTelegramSetup(ctx, store);
+    expect(ctx.calls.map(method)).not.toContain("setWebhook");
+    expect(ctx.calls.map(method)).not.toContain("sendMessage");
+  });
+
+  it("re-registers quietly when only the update types changed", async () => {
+    const probe = testCtx({}, { workerUrl: WORKER });
+    const url = `${WORKER}${await webhookPath(await webhookSecret(probe.cfg))}`;
+    const ctx = testCtx(
+      {
+        [TELEGRAM]: (call: Call) =>
+          method(call) === "getWebhookInfo"
+            ? json({ ok: true, result: { url, allowed_updates: ["message"] } })
+            : json({ ok: true, result: true }),
+      },
+      { workerUrl: WORKER },
+    );
+    await ensureTelegramSetup(ctx, store);
+    expect(ctx.calls.map(method)).toContain("setWebhook");
+    expect(ctx.calls.map(method)).not.toContain("sendMessage");
+  });
+
   it("tries again next run when Telegram refuses", async () => {
     const failing = testCtx(telegram("", "setMyCommands"), { workerUrl: WORKER });
     await ensureTelegramSetup(failing, store);
