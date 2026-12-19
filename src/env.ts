@@ -24,6 +24,10 @@ export interface Env {
   WORKER_URL?: string;
 
   // Plain vars from wrangler.toml [vars].
+  /** The bot's @username: the share button links to it when CHANNEL_URL is empty. */
+  BOT_USERNAME?: string;
+  /** The public channel (https://t.me/name): the share button and /start point to it. */
+  CHANNEL_URL?: string;
   DRY_RUN?: string;
   GEMINI_MODEL?: string;
   GEMINI_THINKING_LEVEL?: string;

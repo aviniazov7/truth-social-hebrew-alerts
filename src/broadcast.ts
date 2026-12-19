@@ -20,6 +20,7 @@ import { alertAdmin, checkHeartbeat, recordSourceFailure, recordSuccess } from "
 import { advanceCursor, filterNewPosts, hasGap, mediaDigestId, sendOrder } from "./posts";
 import { inQuietHours, wantsPost } from "./prefs";
 import type { Ctx } from "./runtime";
+import { shareKeyboard } from "./share";
 import { contains, fetchPosts, type Post, pureRepostIds, sameMediaRepostIds } from "./sources";
 import { KvWriteError, type Meta, type Store, type Subscriber } from "./store";
 import { analyzePost, type PostAnalysis } from "./tagging";
@@ -163,6 +164,7 @@ async function deliverPost(
       threadId: target.threadId,
       reserve: RESERVED_SUBREQUESTS,
       silent: quiet && Boolean(target.prefs?.quiet),
+      replyMarkup: shareKeyboard(ctx.cfg),
     });
     if (result.status === "retry") {
       updates[target.logKey] = null; // definitely not delivered
@@ -654,7 +656,11 @@ async function repairPendingMessages(ctx: Ctx, store: Store, justSent: Set<strin
           allDone = false;
           break;
         }
-        const status = await editMessage(ctx, chatId, messageId, chunk, { reserve: RESERVED_SUBREQUESTS });
+        // An edit without reply_markup drops the buttons: keep them on the last part.
+        const status = await editMessage(ctx, chatId, messageId, chunk, {
+          reserve: RESERVED_SUBREQUESTS,
+          replyMarkup: i === chunks.length - 1 ? shareKeyboard(ctx.cfg) : undefined,
+        });
         if (status === "retry") {
           allDone = false;
           stoppedOnBudget = true;

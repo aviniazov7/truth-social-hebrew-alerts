@@ -217,7 +217,7 @@ export async function editMessage(
   chatId: string,
   messageId: number,
   text: string,
-  opts: { reserve?: number; urgent?: boolean } = {},
+  opts: { reserve?: number; urgent?: boolean; replyMarkup?: unknown } = {},
 ): Promise<EditStatus> {
   const urgent = opts.urgent ?? false;
   if (!ctx.budget.canFetch(1 + (opts.reserve ?? 0), { urgent })) return "retry";
@@ -230,6 +230,7 @@ export async function editMessage(
       text,
       parse_mode: "HTML",
       link_preview_options: { is_disabled: true },
+      ...(opts.replyMarkup ? { reply_markup: opts.replyMarkup } : {}),
     },
     { idempotent: true, urgent },
   );
