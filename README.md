@@ -40,7 +40,7 @@ The bot also works in groups and channels: add it, then send `/start`. To stop, 
 
 If you run your own copy, send `/stats` to the bot in a private chat from the `ADMIN_CHAT_ID` account. It replies with subscriber counts (private chats, groups, channels), joins and leaves over 24 hours, 7 days and 30 days, posts and deliveries, impact and translation breakdowns, and system health. Anyone else who sends `/stats` gets no reply.
 
-Each message starts with an impact line and Hebrew topic tags (tariffs, the Fed, oil and energy, geopolitics, crypto, China, stocks). A 🟠 or 🔴 post also gets the markets it may move (`#XAUUSD` gold, `#BTC`, `#DXY` the dollar, `#WTI` oil, `#SPX` US stocks) and one Hebrew sentence on why. Then come the original text, the Hebrew translation, and a link to the post. High-impact posts are sent first.
+Each message starts with an impact line and Hebrew topic tags (tariffs, the Fed, oil and energy, geopolitics, crypto, China, stocks). A 🟠 or 🔴 post also gets the markets it may move (`#XAUUSD` gold, `#BTC`, `#DXY` the dollar, `#WTI` oil, `#SPX` US stocks) and one Hebrew sentence on why. Then come the original text, the Hebrew translation, and a link to the post. Under each post, a 📤 button opens Telegram's share sheet with a link to the public channel (`CHANNEL_URL`) or to the bot (`BOT_USERNAME`). High-impact posts are sent first.
 
 ```
 🔴 השפעה גבוהה על השווקים · #מכסים #סין
@@ -97,7 +97,7 @@ npx wrangler secret put GEMINI_API_KEY
 npx wrangler secret put ADMIN_CHAT_ID
 ```
 
-**5. Telegram connects itself.** On its next run (within 15 minutes), the Worker points the Telegram webhook at `WORKER_URL`, publishes the command menu, and sends you "הבוט מחובר לטלגרם". It checks again every 6 hours, so a renamed Worker reconnects on its own once you update `WORKER_URL`.
+**5. Telegram connects itself.** On its next run (within 15 minutes), the Worker points the Telegram webhook at `WORKER_URL`, publishes the command menu, and sends you "הבוט מחובר לטלגרם". It checks again every hour, so a renamed Worker reconnects on its own once you update `WORKER_URL`. If another program using the same bot token replaced or deleted the webhook, you get a ⚠️ message saying what Telegram had, at most once a day per cause.
 
 To connect right away instead, or to use your own `TELEGRAM_WEBHOOK_SECRET`, run the script with the Worker URL that `wrangler deploy` printed:
 
@@ -147,14 +147,14 @@ Truth Social's own API and RSS answer 403, so the Worker reads the trumpstruth.o
 
 ```bash
 npm ci
-npm test                         # 288 tests on the Workers runtime, no network
+npm test                         # 297 tests on the Workers runtime, no network
 npm run coverage                 # fails below 85% line coverage
 npm run lint                     # Biome and tsc
 cp .dev.vars.example .dev.vars   # placeholders only, then fill in your own values
 npm run dev                      # trigger a run: curl "http://localhost:8787/__scheduled"
 ```
 
-Coverage on 17/12/2026: 93.23% lines, 94.55% functions, 90.38% statements, 81.86% branches. The [tests workflow](.github/workflows/tests.yml) also scans for secrets and dry-runs the bundle on every push. Outbound calls in tests go through an injected `fetch`.
+Coverage on 19/12/2026: 93.37% lines, 94.67% functions, 90.58% statements, 82.16% branches. The [tests workflow](.github/workflows/tests.yml) also scans for secrets and dry-runs the bundle on every push. Outbound calls in tests go through an injected `fetch`.
 
 | | |
 |---|---|

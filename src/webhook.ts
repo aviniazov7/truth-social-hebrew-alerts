@@ -10,11 +10,13 @@
  * Without a configured secret (or one shorter than 32 chars) the webhook is
  * disabled: fail closed.
  */
+
 import { loadConfig } from "./config";
 import type { Env } from "./env";
 import { scrub, toHex } from "./log";
 import { applySetting, DEFAULT_PREFS, settingsKeyboard, settingsText, wantsPost } from "./prefs";
 import { type Ctx, type Fetcher, makeCtx } from "./runtime";
+import { shareKeyboard } from "./share";
 import { formatStats } from "./stats";
 import { openStore, type Store } from "./store";
 import { sendMessage, telegramCall } from "./telegram";
@@ -173,12 +175,17 @@ const NO_RECENT = "עוד אין פוסטים להציג. הפוסט הבא של
 const NONE_MATCHING = "אין פוסטים אחרונים שמתאימים להגדרות שלך. אפשר לשנות אותן ב-/settings";
 /** How many posts /last sends. */
 export const LAST_POSTS = 3;
+/** The welcome's pointer to the public channel, when there is one. */
+export const channelLine = (channelUrl: string): string =>
+  channelUrl ? `\n\n📣 יש גם ערוץ עם אותן התראות: ${channelUrl}` : "";
 // A private user may still have the old reply keyboard stuck.
 const REMOVE_KEYBOARD = { remove_keyboard: true };
 
 async function welcome(ctx: Ctx, chatId: string, chatType: string, threadId: string | null): Promise<void> {
   if (chatType === "private")
-    await sendMessage(ctx, chatId, WELCOME_PRIVATE, { replyMarkup: REMOVE_KEYBOARD });
+    await sendMessage(ctx, chatId, WELCOME_PRIVATE + channelLine(ctx.cfg.channelUrl), {
+      replyMarkup: REMOVE_KEYBOARD,
+    });
   else if (GROUP_TYPES.has(chatType))
     await sendMessage(ctx, chatId, threadId ? WELCOME_TOPIC : WELCOME_GROUP, { threadId });
 }
@@ -338,7 +345,8 @@ export async function handleUpdate(ctx: Ctx, store: Store, update: Update): Prom
       await sendMessage(ctx, chatId, recent.length ? NONE_MATCHING : NO_RECENT, { threadId });
       return;
     }
-    for (const post of matching) await sendMessage(ctx, chatId, post.message, { threadId });
+    const replyMarkup = shareKeyboard(ctx.cfg);
+    for (const post of matching) await sendMessage(ctx, chatId, post.message, { threadId, replyMarkup });
     ctx.log.info(`Sent the last ${matching.length} post(s) to ${await ctx.log.chat(chatId)} (/last)`);
     return;
   }

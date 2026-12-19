@@ -1,4 +1,5 @@
 import type { Env } from "./env";
+import { parseBotUsername, parseChannelUrl } from "./share";
 
 /**
  * Free-plan multilingual instruct model (100+ languages, including Hebrew).
@@ -16,6 +17,10 @@ export interface Config {
   healthcheckUrl: string;
   /** The Worker's public https:// URL; when set, the bot connects its own webhook (see setup.ts). */
   workerUrl: string;
+  /** The bot's @username without "@", for the share button when there is no channel. */
+  botUsername: string;
+  /** The public channel's https://t.me/ link: shared by the button and shown on /start. */
+  channelUrl: string;
   dryRun: boolean;
   geminiModel: string;
   geminiThinkingLevel: string;
@@ -58,6 +63,8 @@ export function loadConfig(env: Env): Config {
     adminChatId: str(env.ADMIN_CHAT_ID),
     healthcheckUrl: str(env.HEALTHCHECK_URL),
     workerUrl: str(env.WORKER_URL).replace(/\/+$/, ""),
+    botUsername: parseBotUsername(str(env.BOT_USERNAME)),
+    channelUrl: parseChannelUrl(str(env.CHANNEL_URL)),
     // Anything but an explicit "false" keeps shadow mode on: failing safe
     // means previewing to the admin, never double-sending to subscribers.
     dryRun: str(env.DRY_RUN).toLowerCase() !== "false",

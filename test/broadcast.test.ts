@@ -30,7 +30,8 @@ beforeEach(async () => {
 /** A fake Telegram that records sends and can misbehave per chat. */
 class FakeTelegram {
   sent: { chat: string; text: string; thread?: number }[] = [];
-  edited: { chat: string; messageId: number; text: string }[] = [];
+  edited: { chat: string; messageId: number; text: string; markup?: unknown }[] = [];
+  markups: { chat: string; markup: unknown }[] = [];
   deleted: { chat: string; messageId: number }[] = [];
   behavior = new Map<string, (n: number) => Response>();
   methods: string[] = [];
@@ -40,8 +41,18 @@ class FakeTelegram {
     const method = call.url.split("/").pop() ?? "";
     this.methods.push(method);
     if (method === "editMessageText") {
-      const body = JSON.parse(call.body) as { chat_id: string; message_id: number; text: string };
-      this.edited.push({ chat: body.chat_id, messageId: body.message_id, text: body.text });
+      const body = JSON.parse(call.body) as {
+        chat_id: string;
+        message_id: number;
+        text: string;
+        reply_markup?: unknown;
+      };
+      this.edited.push({
+        chat: body.chat_id,
+        messageId: body.message_id,
+        text: body.text,
+        markup: body.reply_markup,
+      });
       return json({ ok: true, result: { message_id: body.message_id } });
     }
     if (method === "deleteMessage") {
@@ -50,7 +61,13 @@ class FakeTelegram {
       return json({ ok: true, result: true });
     }
     if (method !== "sendMessage") return json({ ok: true, result: true });
-    const body = JSON.parse(call.body) as { chat_id: string; text: string; message_thread_id?: number };
+    const body = JSON.parse(call.body) as {
+      chat_id: string;
+      text: string;
+      message_thread_id?: number;
+      reply_markup?: unknown;
+    };
+    this.markups.push({ chat: body.chat_id, markup: body.reply_markup });
     const n = this.counts.get(body.chat_id) ?? 0;
     this.counts.set(body.chat_id, n + 1);
     const custom = this.behavior.get(body.chat_id);
@@ -1232,6 +1249,42 @@ describe("post-send Hebrew repair", () => {
     const [kept] = await store.getRecentPosts();
     expect(kept?.message).toContain("תרגום משוחזר בעברית");
     expect(kept).toMatchObject({ id: "2", impact: "high", categories: ["tariffs"] });
+  });
+});
+
+describe("share button", () => {
+  it("puts the share button under every post, and keeps it when the English is edited into Hebrew", async () => {
+    const MIN = 60_000;
+    const fail503 = () =>
+      new Response('{"error":{"code":503,"message":"The model is overloaded."}}', { status: 503 });
+    const cfg = { botUsername: "MyBot" };
+    await seed("1", ["a"]);
+    await setup({ feed: ["2", "1"], now: NOW, gemini: fail503, cfg }).run();
+    const english = setup({ feed: ["2", "1"], now: NOW + 15 * MIN, gemini: fail503, cfg });
+    await english.run();
+    const markup = english.tg.markups.find((m) => m.chat === "a")?.markup as
+      | { inline_keyboard: { url: string }[][] }
+      | undefined;
+    expect(markup?.inline_keyboard[0]?.[0]?.url).toContain(
+      "https://t.me/share/url?url=https%3A%2F%2Ft.me%2FMyBot",
+    );
+
+    const hebrew = setup({
+      feed: ["2", "1"],
+      now: NOW + 30 * MIN,
+      cfg,
+      gemini: () => json(geminiAnswer({ hebrew: "תרגום משוחזר", categories: ["other"], impact: "low" })),
+    });
+    await hebrew.run();
+    expect(hebrew.tg.edited).toHaveLength(1);
+    expect(hebrew.tg.edited[0]?.markup).toEqual(markup);
+  });
+
+  it("sends no button when neither a channel nor the bot's username is set", async () => {
+    await seed("1", ["a"]);
+    const { tg, run } = setup({ feed: ["2", "1"] });
+    await run();
+    expect(tg.markups).toEqual([{ chat: "a", markup: undefined }]);
   });
 });
 

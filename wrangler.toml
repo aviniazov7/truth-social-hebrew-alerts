@@ -34,6 +34,10 @@ new_sqlite_classes = ["Coordinator"]
 # and publishes the command menu by itself (src/setup.ts), so /start works
 # with no manual setWebhook. Change it if you rename the Worker.
 WORKER_URL = "https://truth-social-hebrew-alerts.aviniazov7.workers.dev"
+# The share button under each post links to CHANNEL_URL, or to the bot when it
+# is empty. CHANNEL_URL is also shown in the /start welcome.
+BOT_USERNAME = "TrumpHebrewBot"
+CHANNEL_URL = "https://t.me/TruthSocialHebrew"
 # Live since the cutover on 2026-10-12: posts go to every subscriber.
 # "true" = shadow mode (previews to ADMIN_CHAT_ID only) — see README → Rollback.
 DRY_RUN = "false"

@@ -145,8 +145,19 @@ broadcast-only.
 webhook points, re-points it at this Worker if needed, and publishes the
 command menu: `/start` and `/stop` in private chats, plus `/trumphere` in
 groups, plus `/stats` for `ADMIN_CHAT_ID` only. A success is trusted for
-6 hours, so a normal run costs one Durable Object read. When the webhook was
-re-pointed, the admin gets "הבוט מחובר לטלגרם".
+1 hour, so a normal run costs one Durable Object read. On a first install the
+admin gets "הבוט מחובר לטלגרם". Later, if the webhook had moved, the admin
+gets "⚠️ החיבור לטלגרם נותק" with what Telegram had: no webhook at all
+(another program with the same token deleted it, usually a getUpdates
+poller) or another host. The secret path is never shown. Each cause is
+reported at most once a day (`telegram-setup-alert:*` keys). The fix is to
+stop that program or give it its own bot token.
+
+**Share button.** Every post, `/last` reply and Hebrew repair edit carries a
+📤 button (`src/share.ts`). It opens `https://t.me/share/url` with
+`CHANNEL_URL`, or `https://t.me/<BOT_USERNAME>` when there is no channel.
+With neither set, no button is sent. An edit passes the button again, since
+`editMessageText` without `reply_markup` removes it.
 
 **Per-chat settings.** `/settings` is stored in the subscriber's metadata, so
 the cron filters a broadcast with no extra reads (`wantsPost` in

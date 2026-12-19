@@ -1,6 +1,6 @@
 import { env } from "cloudflare:test";
 import { beforeEach, describe, expect, it } from "vitest";
-import { ALLOWED_UPDATES, ensureTelegramSetup } from "../src/setup";
+import { ALLOWED_UPDATES, describePrevious, ensureTelegramSetup, SETUP_RECHECK_SECONDS } from "../src/setup";
 import { openStore } from "../src/store";
 import { handleWebhook, webhookPath, webhookSecret } from "../src/webhook";
 import { type Call, json, TELEGRAM, testCtx } from "./helpers";
@@ -137,6 +137,41 @@ describe("ensureTelegramSetup", () => {
     const retry = testCtx(telegram(""), { workerUrl: WORKER });
     await ensureTelegramSetup(retry, store);
     expect(retry.calls.map(method)).toContain("setWebhook");
+  });
+
+  it("says 'connected' on a first install, which has no webhook yet", async () => {
+    const ctx = testCtx(telegram(""), { workerUrl: WORKER });
+    await ensureTelegramSetup(ctx, store);
+    const sent = ctx.calls.filter((c) => method(c) === "sendMessage").map(body);
+    expect(sent.map((m) => m.text)).toEqual([expect.stringContaining("הבוט מחובר לטלגרם")]);
+  });
+
+  it("tells the admin what replaced the webhook, at most once a day per cause", async () => {
+    const HOUR = SETUP_RECHECK_SECONDS * 1000;
+    let now = 1_800_000_000_000;
+    const run = async (current: string) => {
+      const ctx = testCtx(telegram(current), { workerUrl: WORKER }, { now: () => now });
+      await ensureTelegramSetup(ctx, store);
+      await store.put("telegram-setup", "expired"); // as if the hour went by
+      now += HOUR;
+      return ctx.calls.filter((c) => method(c) === "sendMessage").map((c) => body(c).text as string);
+    };
+    expect(await run("")).toEqual([expect.stringContaining("הבוט מחובר לטלגרם")]);
+    const [deleted] = await run("");
+    expect(deleted).toContain("החיבור לטלגרם נותק");
+    expect(deleted).toContain("לא היה מוגדר webhook");
+    expect(await run("")).toEqual([]); // same cause, same day
+    const [other] = await run("https://other.example.com/hook/secret-path");
+    expect(other).toContain("<code>other.example.com</code>");
+    expect(other).not.toContain("secret-path");
+  });
+
+  it("names the cause without leaking the secret path", () => {
+    const ours = `${WORKER}/telegram/abc`;
+    expect(describePrevious("", ours).cause).toBe("none");
+    expect(describePrevious(`${WORKER}/telegram/zzz`, ours).cause).toBe("same-host:bot.example.workers.dev");
+    expect(describePrevious("https://x.example/p", ours)).toMatchObject({ cause: "host:x.example" });
+    expect(describePrevious("not a url", ours).cause).toBe("host:invalid");
   });
 
   it("is off without WORKER_URL", async () => {

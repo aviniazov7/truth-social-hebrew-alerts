@@ -21,6 +21,8 @@ Secrets are set with `npx wrangler secret put NAME`:
 | `ADMIN_CHAT_ID` | recommended | Where alerts and dry-run previews go, and the only chat that may use `/stats` |
 | `HEALTHCHECK_URL` | optional | Dead-man's switch ping |
 | `WORKER_URL` | recommended (var in `wrangler.toml`) | The Worker's https:// URL. With it, the bot connects its webhook and command menu by itself (`src/setup.ts`) |
+| `BOT_USERNAME` | optional (var in `wrangler.toml`) | The bot's username, without `@`. The 📤 share button links to it when `CHANNEL_URL` is empty |
+| `CHANNEL_URL` | optional (var in `wrangler.toml`) | The public channel, `https://t.me/<name>`. The share button links to it, and the private `/start` welcome mentions it. Invite links (`t.me/+...`) are ignored |
 
 Each `wrangler secret put` prompts for the value. Nothing lands in shell
 history. Without a webhook secret of 32 or more characters, the webhook is
